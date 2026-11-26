@@ -485,7 +485,7 @@ def value(d: Draw, kind: str, flavor: str | None, arg: str | None, ctx: dict) ->
     elif kind == "id":
         text = arg or identifier(d, flavor, ctx)
     elif kind == "hash":
-        text = hashed(d, flavor)
+        text = arg or hashed(d, flavor)
     elif kind in ("set", "url", "cmd", "desc", "tmpl", "redact"):
         text = arg or ""
     elif kind == "pubcert":

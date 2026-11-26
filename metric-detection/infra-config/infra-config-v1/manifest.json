@@ -1,11 +1,11 @@
 {
  "artifacts": {
-  "annotations.jsonl": "eefe17d69ec8114113bd38cf020ca5d1d13fd3a1b74e1f891a1c53bba2f3558c",
+  "annotations.jsonl": "ca41fa9d29571f0084292fc5336ee82034a19e4320494231f546aceee1bb7eef",
   "coverage.csv": "2abacd8b4ae63546a91d7801b793fbfb4032ecab11130e3bcd493674ba670efb",
   "coverage.md": "6b39c5f7cf3abc9692ed846d7a8362718ee4a00db5aed9c00ae4c688d0db990f",
-  "examples.jsonl": "d09fb5084180dfadd0d0decf9e66a82a7e0224e88734961330724fb967819075"
+  "examples.jsonl": "d305c0e780c7febf2585b098497e32d91418572d14426a9ab28b80b3172a4387"
  },
- "files_sha256": "f5f15d553edc9b7397fce9ef044736888f9d246b1cffd644e1f90b6d20d991a0",
+ "files_sha256": "0430b08e1133d77269eebcbb5037d3a60b7f84b7e8e9e9dadee8e348a65e61f6",
  "part1": {
   "by_kind": {
    "code": 24,
@@ -31,71 +31,409 @@
  },
  "part2": {
   "by_kind": {
-   "gold:SECRET": 532,
-   "gold:TOKEN": 76,
-   "hash": 116,
-   "identifier": 150,
-   "redaction": 33,
-   "reference": 163,
-   "setting": 267,
-   "template": 31
+   "gold:SECRET": 1187,
+   "gold:TOKEN": 170,
+   "hash": 315,
+   "identifier": 431,
+   "redaction": 74,
+   "reference": 395,
+   "setting": 746,
+   "template": 75
   },
-  "examples": 152,
-  "formats": 38,
-  "gold": 608,
+  "carrier_files": 679,
+  "carrier_share": 0.1808,
+  "files_by_pairs": {
+   "1": 227,
+   "2": 226,
+   "3": 226
+  },
+  "gold": 1357,
+  "grammar_check": {
+   "apache": "full parse",
+   "crontab": "full parse",
+   "dockerfile": "full parse",
+   "dotenv": "full parse",
+   "groovy": "structural scan + block grammar",
+   "haproxy": "full parse",
+   "hcl": "structural scan + block grammar",
+   "ini": "full parse",
+   "jaas": "full parse",
+   "json": "full parse",
+   "logstash": "structural scan + block grammar",
+   "nginx": "full parse",
+   "npmrc": "full parse",
+   "ovpn": "full parse",
+   "php": "structural scan + block grammar",
+   "properties": "full parse",
+   "python": "full parse",
+   "ruby": "structural scan + block grammar",
+   "shell": "bash -n + export grammar",
+   "sysctl": "full parse",
+   "systemd": "full parse",
+   "toml": "full parse",
+   "xml": "full parse",
+   "yaml": "full parse"
+  },
+  "host_formats": {
+   "apache": 10,
+   "crontab": 1,
+   "dockerfile": 6,
+   "dotenv": 6,
+   "groovy": 4,
+   "haproxy": 6,
+   "hcl": 25,
+   "ini": 74,
+   "jaas": 6,
+   "json": 78,
+   "logstash": 16,
+   "nginx": 7,
+   "npmrc": 7,
+   "ovpn": 13,
+   "php": 7,
+   "properties": 40,
+   "python": 9,
+   "ruby": 10,
+   "shell": 4,
+   "sysctl": 8,
+   "systemd": 7,
+   "toml": 8,
+   "xml": 21,
+   "yaml": 306
+  },
+  "host_sections": 86,
+  "host_styles": {
+   "apache": 10,
+   "crontab": 1,
+   "dockerfile": 6,
+   "dotenv": 6,
+   "groovy": 4,
+   "haproxy": 6,
+   "hcl_locals": 22,
+   "hcl_top": 3,
+   "ini": 41,
+   "ini_ansible": 2,
+   "ini_colon": 19,
+   "ini_tight": 12,
+   "jaas": 6,
+   "json": 78,
+   "logstash": 16,
+   "nginx": 7,
+   "npmrc": 7,
+   "ovpn": 13,
+   "php": 7,
+   "properties": 40,
+   "python": 9,
+   "ruby_knife": 6,
+   "ruby_vagrant": 4,
+   "shell": 4,
+   "sysctl": 8,
+   "systemd": 7,
+   "toml": 8,
+   "xml": 21,
+   "yaml": 205,
+   "yaml_cfn": 4,
+   "yaml_compose": 10,
+   "yaml_dotted": 43,
+   "yaml_gitlab": 10,
+   "yaml_k8s": 14,
+   "yaml_kubeconfig": 15,
+   "yaml_pulumi": 5
+  },
   "keys": {
-   "auid": 10,
-   "auth": 76,
-   "auth_type": 10,
-   "blob": 76,
-   "blob_sha256": 9,
-   "content": 76,
-   "content_md5": 9,
-   "credentials": 76,
-   "credentials_file": 10,
-   "data": 76,
-   "data_dir": 10,
-   "entry": 76,
-   "item": 76,
-   "item_id": 9,
-   "k": 76,
-   "key": 76,
-   "key_alias": 9,
-   "key_id": 10,
-   "key_version": 10,
-   "payload": 76,
-   "payload_size": 9,
-   "request_id": 9,
-   "secret": 76,
-   "secret_name": 10,
-   "token": 76,
-   "token_ttl": 10,
-   "token_url": 9,
-   "v": 76,
-   "val": 76,
-   "value": 76,
-   "value_type": 9,
-   "x": 76
+   "auth": {
+    "positive": 85,
+    "trap": 85
+   },
+   "blob": {
+    "positive": 85,
+    "trap": 85
+   },
+   "content": {
+    "positive": 84,
+    "trap": 84
+   },
+   "credentials": {
+    "positive": 85,
+    "trap": 85
+   },
+   "data": {
+    "positive": 85,
+    "trap": 85
+   },
+   "entry": {
+    "positive": 85,
+    "trap": 85
+   },
+   "item": {
+    "positive": 84,
+    "trap": 84
+   },
+   "k": {
+    "positive": 85,
+    "trap": 85
+   },
+   "key": {
+    "positive": 85,
+    "trap": 85
+   },
+   "payload": {
+    "positive": 85,
+    "trap": 85
+   },
+   "secret": {
+    "positive": 85,
+    "trap": 85
+   },
+   "token": {
+    "positive": 85,
+    "trap": 85
+   },
+   "v": {
+    "positive": 85,
+    "trap": 85
+   },
+   "val": {
+    "positive": 85,
+    "trap": 85
+   },
+   "value": {
+    "positive": 85,
+    "trap": 85
+   },
+   "x": {
+    "positive": 84,
+    "trap": 84
+   }
   },
-  "labels": 1368,
-  "not_gold": 760,
+  "labels": 3393,
+  "near_miss_keys": {
+   "auid": 43,
+   "auth_type": 43,
+   "blob_sha256": 42,
+   "content_md5": 42,
+   "credentials_file": 43,
+   "data_dir": 42,
+   "item_id": 42,
+   "key_alias": 42,
+   "key_id": 43,
+   "key_version": 43,
+   "payload_size": 42,
+   "request_id": 42,
+   "secret_name": 43,
+   "token_ttl": 43,
+   "token_url": 42,
+   "value_type": 42
+  },
+  "not_gold": 2036,
+  "pairs": 1357,
+  "positive_value_kinds": {
+   "alnum12": 68,
+   "alnum20": 68,
+   "alnum32": 67,
+   "alnum48": 68,
+   "alnum64": 68,
+   "b64_nopad_24B": 68,
+   "b64_nopad_32B": 67,
+   "b64_pad_20B": 68,
+   "b64_pad_32B": 67,
+   "b64_pad_64B": 68,
+   "b64url_nopad_16B": 68,
+   "b64url_nopad_48B": 67,
+   "b64url_pad_32B": 68,
+   "hex16": 69,
+   "hex32": 68,
+   "hex32_upper": 68,
+   "hex40": 68,
+   "hex48": 68,
+   "hex64": 68,
+   "mixed40": 68
+  },
+  "roles": {
+   "near_miss": 679,
+   "positive": 1357,
+   "trap": 1357
+  },
+  "sections_without_pairs": [
+   41,
+   42,
+   43,
+   63,
+   64,
+   75,
+   76,
+   84,
+   89,
+   91,
+   92,
+   93,
+   94,
+   100,
+   101,
+   102,
+   103,
+   104
+  ],
   "separators": {
-   ",": 72,
-   "->": 36,
-   ":": 230,
-   ":=": 26,
-   "<-": 36,
-   "<key>…</key>": 18,
-   "=": 531,
-   "==": 12,
-   "===": 12,
-   "=>": 108,
-   "?=": 12,
-   "tab": 36,
-   "to": 36,
-   "whitespace": 149,
-   "xml attribute =": 18,
-   "|": 36
+   ":": 2121,
+   "<key>…</key>": 68,
+   "=": 819,
+   "=>": 141,
+   "attribute =": 35,
+   "whitespace": 209
+  },
+  "separators_by_format": {
+   "apache": {
+    "whitespace": 48
+   },
+   "crontab": {
+    "=": 5
+   },
+   "dockerfile": {
+    "=": 14,
+    "whitespace": 16
+   },
+   "dotenv": {
+    "=": 30
+   },
+   "groovy": {
+    ":": 22
+   },
+   "haproxy": {
+    "whitespace": 30
+   },
+   "hcl": {
+    "=": 127
+   },
+   "ini": {
+    ":": 50,
+    "=": 318
+   },
+   "jaas": {
+    "=": 30
+   },
+   "json": {
+    ":": 392
+   },
+   "logstash": {
+    "=>": 80
+   },
+   "nginx": {
+    "=": 35
+   },
+   "npmrc": {
+    "=": 33
+   },
+   "ovpn": {
+    "whitespace": 65
+   },
+   "php": {
+    "=>": 33
+   },
+   "properties": {
+    ":": 77,
+    "=": 73,
+    "whitespace": 50
+   },
+   "python": {
+    ":": 24,
+    "=": 21
+   },
+   "ruby": {
+    ":": 22,
+    "=>": 28
+   },
+   "shell": {
+    "=": 22
+   },
+   "sysctl": {
+    "=": 42
+   },
+   "systemd": {
+    "=": 33
+   },
+   "toml": {
+    "=": 36
+   },
+   "xml": {
+    "<key>…</key>": 68,
+    "attribute =": 35
+   },
+   "yaml": {
+    ":": 1534
+   }
+  },
+  "syntax": {
+   "Dockerfile ARG name=value": 7,
+   "Dockerfile ENV name value": 16,
+   "Dockerfile ENV name=value": 7,
+   "Groovy map [key: value]": 22,
+   "HCL object key = value": 127,
+   "JAAS option key=\"value\"": 30,
+   "JSON \"key\": value": 392,
+   "Logstash hash \"key\" => value": 80,
+   "PHP array 'key' => value": 33,
+   "Python dict {\"key\": value}": 24,
+   "Python dict(key=value)": 21,
+   "Ruby hash 'key' => value": 28,
+   "Ruby hash key: value": 22,
+   "TOML [table] key = value": 8,
+   "TOML inline table { key = value }": 28,
+   "XML attribute key=\"value\"": 35,
+   "XML element <key>value</key>": 68,
+   "YAML CloudFormation Mappings": 22,
+   "YAML Pulumi config namespace:key": 23,
+   "YAML block mapping key: value": 870,
+   "YAML dotted key: value": 211,
+   "YAML flow mapping {key: value}": 261,
+   "YAML k8s ConfigMap data": 29,
+   "YAML k8s Secret stringData": 43,
+   "YAML kubeconfig extensions": 75,
+   "apache SetEnv NAME value": 48,
+   "crontab NAME=value": 5,
+   "dotenv KEY=VALUE": 30,
+   "export NAME=value": 22,
+   "haproxy global setenv NAME value": 30,
+   "ini [section] key:value": 50,
+   "ini [section] key=value": 318,
+   "nginx env NAME=value;": 35,
+   "npmrc a.b=value": 33,
+   "openvpn setenv NAME value": 65,
+   "properties a.b value": 50,
+   "properties a.b:value": 77,
+   "properties a.b=value": 73,
+   "rabbitmq.conf a.b=value": 42,
+   "systemd Environment=NAME=value": 33
+  },
+  "trap_categories": {
+   "hash_checksum": 373,
+   "identifier": 46,
+   "numeric_id": 191,
+   "placeholder_redaction": 149,
+   "setting_name": 598
+  },
+  "trap_kinds": {
+   "boolean": 74,
+   "enum": 75,
+   "file_path": 75,
+   "git_commit": 48,
+   "http_etag": 47,
+   "image_digest": 47,
+   "md5_checksum": 46,
+   "numeric_id": 73,
+   "placeholder": 75,
+   "plain_word": 74,
+   "port": 45,
+   "profile_name": 74,
+   "redacted": 74,
+   "secret_name": 76,
+   "sha1_checksum": 45,
+   "sha256_checksum": 47,
+   "sha512_checksum": 46,
+   "small_int": 73,
+   "sri_integrity": 47,
+   "url_no_creds": 76,
+   "uuid_id": 46,
+   "version": 74
   }
  },
  "seed": "infra-config-v1",

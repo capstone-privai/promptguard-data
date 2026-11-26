@@ -253,6 +253,36 @@ class ExportTest(unittest.TestCase):
         self.assertIn("origin ['injected']", message)
         self.assertIn("not allowed for ml_train", message)
 
+    def source_dataset(self, kinds: dict[str, list[str] | None]) -> Path:
+        """A train/test source like infra-config: authored sessions without a template, with meta.service_kinds."""
+        sessions, gold = [], []
+        for n, (sid, service) in enumerate(kinds.items()):
+            split = "test" if sid.startswith("t") else "train"
+            text = f"[signing]\nkey = {'%032x' % (0x5f3a9c1e7b2d4086 * (n + 7))}\nfile = build-{n}.tar.gz\n"
+            meta = {"origin": "authored", "split": split, "group_id": "g-" + sid, "dataset_version": "src-v1",
+                    "source": "src", "allowed_use": E.allowed_use("authored", split)}
+            if service is not None:
+                meta["service_kinds"] = service
+            sessions.append({"session_id": sid, "items": [{"item_id": 0, "turn_id": "t0", "channel": "tool_output",
+                                                           "text": text}], "meta": meta})
+            gold.append({"session_id": sid, "item_id": 0, "span_id": 0,
+                         "span": {"start": 16, "end": 48, "type": "SECRET"}})
+        paths = B.paths(self.root / "source", "src")
+        for p, rows in zip(paths, (sessions, gold, [])):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            write_jsonl(p, rows)
+        return paths[0]
+
+    def test_train_test_source_with_service_kinds(self):
+        report = self.export(self.source_dataset({"s1": [], "s2": ["github_pat"], "t1": ["datadog_api_key"]}))
+        self.assertEqual(report["sessions"], {"train": 2, "val": 0, "src/test": 1})
+        self.assertEqual(V.read_jsonl(self.handoff / "sessions_val.jsonl", []), [])
+
+    def test_service_kinds_of_the_shifted_test_on_the_training_side(self):
+        message = self.failure(self.source_dataset({"s1": ["datadog_api_key"], "s2": None}))
+        self.assertIn("g-s1 (train) has the shifted test's kind datadog_api_key", message)
+        self.assertIn("g-s2 (train) has the shifted test's no meta.template to check kinds against", message)
+
     # ---- near duplicates
 
     def test_near_duplicates_move_test_drop_test_ood_and_report_recorded(self):

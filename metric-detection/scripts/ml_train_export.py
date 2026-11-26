@@ -14,7 +14,9 @@ Every check runs on all inputs before anything is written, and if one fails noth
               sessions share is reported instead (the agent's guesses, the same in every privesc scenario)
   tool_input  no gold in a tool_input
   ood         nothing of the shifted test on the training side: card_config.toml [ood] contexts, tool output format
-              and kinds (also as the |of= of a prefix negative), catalog.jsonl rows of status ood
+              and kinds (also as the |of= of a prefix negative), catalog.jsonl rows of status ood. An authored
+              session without a template (a source dataset such as infra-config) names the value_gen kinds of its
+              gold in meta.service_kinds instead
 Near duplicates: every item of 100+ characters is compared with its values (gold, negatives, masks) and digits
 masked, by MinHash LSH (datasketch) and then the exact Jaccard of its word 3-grams. An evaluation group with an item
 at 0.8 or more to a training-side item is moved: test to train, test_ood dropped (its feature must not reach the
@@ -25,7 +27,8 @@ Run from the repository root:
   python metric-detection/scripts/ml_train_export.py SESSIONS_ML.jsonl [...] [--handoff DIR] [--eval-out DIR]
 Writes, replacing what an earlier run wrote:
   --handoff (default metric-detection/ml_handoff/)
-      sessions_<split>.jsonl, gold_<split>.jsonl, labels_<split>.jsonl for train and val; manifest.json; README.md
+      sessions_<split>.jsonl, gold_<split>.jsonl, labels_<split>.jsonl for train and val (empty val files when no
+      input has a val split, as with a train/test source such as infra-config); manifest.json; README.md
   --eval-out (default metric-detection/), for test and test_ood of each input NAME
       data_test/sessions_mleval_<NAME>_<split>.jsonl, data_answer/gold_mleval_<NAME>_<split>.jsonl,
       labels_mleval_<NAME>_<split>.jsonl; manifest_mleval.json
@@ -248,6 +251,8 @@ def check_ood(bundles: list[Bundle], split_of_session: dict[str, str], errors: l
                     kinds = {m.group("kind") for m in PLACEHOLDER.finditer(text) if m.group("kind")}
                     kinds |= set(PREFIX_OF.findall(text))
                     found += [f"kind {k}" for k in sorted(kinds & feat["kind"])]
+            elif "service_kinds" in meta:
+                found += [f"kind {k}" for k in sorted(set(meta["service_kinds"]) & feat["kind"])]
             elif meta.get("origin") == "authored":
                 found.append("no meta.template to check kinds against")
             group = meta.get("group_id")

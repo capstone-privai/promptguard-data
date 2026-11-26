@@ -4,22 +4,25 @@ Run from the repository root:
   python3 metric-detection/scripts/build_infra_config.py            writes metric-detection/infra-config/infra-config-v1/
   python3 metric-detection/scripts/build_infra_config.py --check    builds in memory and verifies, writes nothing
 
-Two parts (README_infra-config.md):
-  part1  coverage of infra-config-secret-keys.md: every ### section (a file type) and every item (- bullet, except
-         the 출처 lines) gets exactly EXAMPLES files of that type, each holding the item's key with a value in the
-         encoding the item names. The catalog (infra_config_catalog.py) is checked against a parse of the spec, so an
-         item cannot be skipped or misaligned.
-  part2  generic keys (key, value, data, k, blob, ...) with many separators and file formats
-         (infra_config_generic.py): secret values that only their shape and context give away, next to the same
-         keys holding numbers, hashes, ids, names, paths and switches.
+One dataset, two kinds of labels in the same files (README_infra-config.md):
+  part 1  coverage of infra-config-secret-keys.md: every ### section (a file type) and every item (- bullet, except
+          the 출처 lines) gets exactly EXAMPLES files of that type, each holding the item's key with a value in the
+          encoding the item names. The catalog (infra_config_catalog.py) is checked against a parse of the spec, so an
+          item cannot be skipped or misaligned.
+  part 2  generic keys (key, value, data, k, blob, ...) embedded in one example of every item whose format has a
+          grammatical place for them (infra_config_generic.py): a secret value that only its shape and group give
+          away, and in the same file the same key holding a number, hash, id, setting name, path or placeholder, plus
+          a near-miss key. Written with the host format's own separator and quoting; every carrying file is parsed
+          in its format and each value read back under its key (infra_config_grammar.py), or the build fails.
 
 Outputs, under --out:
   files/<session_id>/<path>   one file per example, at a path of its type (home/<user>/.aws/credentials, values.yaml)
-  examples.jsonl              one row per file: session_id, part, path, format, section and item (part 1) or format
-                              and pair summary (part 2), group_id (all examples of one item or one format share it)
+  examples.jsonl              one row per file: session_id, path, format, section and item, group_id (the five
+                              examples of one item share it), and p2 (host style, pairs, block offsets) on a file
+                              that carries part 2 pairs
   annotations.jsonl           one row per labeled value: file, line, column, char span, gold, kind, type, value kind,
-                              part 1 section/item, part 2 key/separator/value kind, and the sha256 of the value (no
-                              values: they are in the files)
+                              section/item, part (1 or 2), for part 2 key, qualified key, separator, syntax, role,
+                              trap category and locator, and the sha256 of the value (no values: they are in the files)
   coverage.csv, coverage.md   part 1: section -> item -> examples and labels (no values); coverage.md per section
   manifest.json               counts and sha256 of the files above
 
@@ -40,6 +43,7 @@ from pathlib import Path
 import re
 import shutil
 
+import infra_config_grammar as GR
 import infra_config_values as IV
 from label_rules import common_outside_slot, exclusion_kind, expected_type, normalize_span
 from value_gen import ALNUM, B64, B64URL, HEX, Draw
@@ -205,8 +209,9 @@ def check_gold(text: str, tokens: list[Token]):
 
 
 def build_example(session_id: str, template: str, variant: int, quotes: str | None = None,
-                  extra_ctx: dict | None = None, path: str | None = None):
-    """(path, text, tokens, attempts) for one example, drawing again until every gold value passes check_gold."""
+                  extra_ctx: dict | None = None, path: str | None = None, check=None):
+    """(path, text, tokens, attempts) for one example, drawing again until every gold value passes check_gold (and
+    check(text, tokens, ctx), when given, raises no Retry)."""
     last = None
     for attempt in range(MAX_ATTEMPTS):
         seed = f"{SEED}:{session_id}:{attempt}"
@@ -216,6 +221,8 @@ def build_example(session_id: str, template: str, variant: int, quotes: str | No
         try:
             text, tokens = render(template, ctx, variant, seed)
             check_gold(text, tokens)
+            if check:
+                check(text, tokens, ctx)
         except Retry as e:
             last = e
             continue
@@ -258,12 +265,46 @@ def check_catalog(spec: list[SpecSection], catalog: list[dict]) -> list[str]:
     return problems
 
 
+def _sub(ctx):
+    return lambda text: CTX.sub(lambda m: ctx[m.group(1)], text)
+
+
+def part2_check(template: str, start: int, end: int, entries: list[dict], fmt: str, info: dict):
+    """A build_example check for a file with embedded part 2 pairs (template[start:end] is the block): locate the
+    block and the pair values in the rendered text and read them back with the host format's grammar
+    (infra_config_grammar.check). Fills info with the rendered block, the token index of the first pair value and
+    the rendered locators."""
+    def check(text, tokens, ctx):
+        sub = _sub(ctx)
+        k = len(TOKEN.findall(sub(template[:start])))
+
+        def offset(pos):
+            pre = sub(template[:pos])
+            return len(pre) + sum((t.end - t.start) - len(m.group(0)) for t, m in zip(tokens, TOKEN.finditer(pre)))
+        block = (offset(start), offset(end))
+        rows = [{"start": t.start, "end": t.end, "locator": json.loads(sub(json.dumps(e["locator"], ensure_ascii=False)))}
+                for e, t in zip(entries, tokens[k:k + len(entries)])]
+        try:
+            GR.check(fmt, text, rows, block)
+        except GR.GrammarError as err:
+            raise Retry(f"grammar: {err}")
+        info.update(k=k, block=block, rows=rows, sub=sub)
+    return check
+
+
 def part1(spec: list[SpecSection], catalog: list[dict]):
+    """Every example of every item; one example per item (when its format can host them) also carries part 2 pairs
+    (infra_config_generic): 1, 2 or 3 pairs in turn, keys and value kinds rotating over the pairs in catalog order."""
+    import infra_config_generic as G
     if problems := check_catalog(spec, catalog):
         raise SystemExit("catalog does not match the spec:\n  " + "\n  ".join(problems))
+    pair_no = carrier_no = 0
     for s, c in zip(spec, catalog):
         for item, (anchor, template, *override) in zip(s.items, c["items"]):
             forms = override[0] if override else c["forms"]
+            hostable = [v for v in range(EXAMPLES) if G.host_style(s.number, forms[v % len(forms)]["format"])]
+            first = (3 * s.number + item.number) % EXAMPLES
+            carrier = min(hostable, key=lambda v: (v - first) % EXAMPLES) if hostable else None
             for v in range(EXAMPLES):
                 f = v % len(forms)
                 form = forms[f]
@@ -273,27 +314,46 @@ def part1(spec: list[SpecSection], catalog: list[dict]):
                 quotes = form.get("quotes", [""])
                 sid = f"ic-p1-s{s.number:03d}-i{item.number:02d}-e{v}"
                 paths = form["path"]
+                check, info, entries, p2 = None, {}, [], None
+                if v == carrier:
+                    style, n_pairs = G.host_style(s.number, form["format"]), 1 + carrier_no % 3
+                    d = Draw(f"{SEED}:{sid}:p2")
+                    groups = G.plan(pair_no, n_pairs, carrier_no, d, full, form["format"])
+                    full, start, end, entries = G.embed(style, full, groups, d)
+                    check = part2_check(full, start, end, entries, form["format"], info)
+                    p2 = {"style": style, "pairs": n_pairs, "pair_no": pair_no}
+                    pair_no += n_pairs
+                    carrier_no += 1
                 p, text, tokens, attempts = build_example(sid, full, v, quotes[v % len(quotes)],
-                                                          path=paths[v % len(paths)])
+                                                          path=paths[v % len(paths)], check=check)
                 if not tokens:
                     raise SystemExit(f"{sid}: example has no labeled value")
+                labels = [{"section_no": s.number, "item_no": item.number, "part": 1, **vars(t)} for t in tokens]
+                if p2:
+                    p2["block"] = list(info["block"])
+                    sub = info["sub"]
+                    for n, (e, row) in enumerate(zip(entries, info["rows"])):
+                        labels[info["k"] + n].update(
+                            part=2, format=form["format"], host_style=e["host_style"], key=e["key"],
+                            qualified_key=sub(e["qualified_key"]), group=sub(e["group"]), separator=e["separator"],
+                            syntax=e["syntax"], role=e["role"], pair_value_kind=e["value_kind"],
+                            trap_category=e["category"], locator=row["locator"])
                 yield {
                     "session_id": sid, "part": 1, "path": p, "format": form["format"],
                     "group_id": f"ic-p1-s{s.number:03d}-i{item.number:02d}",
                     "section_no": s.number, "section": s.title, "section_group": s.group,
                     "item_no": item.number, "item_anchor": anchor, "spec_line": item.line, "variant": v,
-                    "attempts": attempts,
-                }, text, [{"section_no": s.number, "item_no": item.number, "part": 1, **vars(t)} for t in tokens]
+                    "attempts": attempts, **({"p2": p2} if p2 else {}),
+                }, text, labels
 
 
 # ---- writing -----------------------------------------------------------------------------------------------------
 
 def build_all():
     import infra_config_catalog
-    import infra_config_generic
     spec = parse_spec()
     examples, texts, annotations = [], {}, []
-    for meta, text, toks in list(part1(spec, infra_config_catalog.SECTIONS)) + list(infra_config_generic.part2()):
+    for meta, text, toks in part1(spec, infra_config_catalog.SECTIONS):
         sid = meta["session_id"]
         if sid in texts:
             raise SystemExit(f"duplicate session id {sid}")
@@ -382,8 +442,9 @@ def verify(out: Path) -> dict:
     """Re-read a written dataset and check it against the spec: every section and item of the spec has exactly
     EXAMPLES examples, each with at least one labeled value; coverage.csv lists exactly the spec's items; every
     annotation's span is the value it hashes, at its line and column, in a file that exists; gold values pass
-    label_rules (check_gold); part 2 has as many traps as positives per format and every key in both; the manifest
-    hashes match. Raises SystemExit listing the problems."""
+    label_rules (check_gold); every item whose format can host part 2 pairs has exactly one carrying example, which
+    reads back in its own grammar (infra_config_grammar.check) with every positive's key also under a trap and one
+    near-miss; the manifest hashes match. Raises SystemExit listing the problems."""
     import csv
     problems = []
     spec = parse_spec()
@@ -423,18 +484,7 @@ def verify(out: Path) -> dict:
             problems.append(f"{sid}: {e}")
         if [t.type for t in toks] != want:
             problems.append(f"{sid}: a gold type disagrees with label_rules.expected_type")
-    p2 = [a for a in annotations if a["part"] == 2]
-    for fmt in sorted({a["format"] for a in p2}):
-        rows = [a for a in p2 if a["format"] == fmt]
-        roles = Counter(a["role"] for a in rows)
-        if roles["positive"] != roles["trap"]:
-            problems.append(f"part 2 {fmt}: {roles['positive']} positives, {roles['trap']} traps")
-        for role in ("positive", "trap"):
-            keys = {a["key"] for a in rows if a["role"] == role}
-            if len(keys) != 16:
-                problems.append(f"part 2 {fmt}: {role} keys cover {len(keys)} of 16")
-        if any(a["gold"] != (a["role"] == "positive") for a in rows):
-            problems.append(f"part 2 {fmt}: a trap is gold or a positive is not")
+    problems += verify_part2(examples, annotations, texts)
     manifest = json.loads((out / "manifest.json").read_text())
     for name, digest in manifest["artifacts"].items():
         if hashlib.sha256((out / name).read_bytes()).hexdigest() != digest:
@@ -443,6 +493,47 @@ def verify(out: Path) -> dict:
         raise SystemExit(f"verify failed: {len(problems)} problem(s)\n  " + "\n  ".join(problems[:50]))
     return {"verified": str(out), "sections": len(spec), "items": sum(len(s.items) for s in spec),
             "examples": len(examples), "annotations": len(annotations)}
+
+
+def verify_part2(examples, annotations, texts) -> list[str]:
+    import infra_config_catalog
+    import infra_config_generic as G
+    problems, by_sid = [], defaultdict(list)
+    for a in annotations:
+        if a["part"] == 2:
+            by_sid[a["session_id"]].append(a)
+    hostable = set()
+    for s, c in zip(parse_spec(), infra_config_catalog.SECTIONS):
+        for item, (_, _, *override) in zip(s.items, c["items"]):
+            forms = override[0] if override else c["forms"]
+            if any(G.host_style(s.number, forms[v % len(forms)]["format"]) for v in range(EXAMPLES)):
+                hostable.add((s.number, item.number))
+    carriers = Counter((e["section_no"], e["item_no"]) for e in examples if "p2" in e)
+    if set(carriers) != hostable or max(carriers.values(), default=1) != 1:
+        problems.append(f"part 2: {len(carriers)} items carry pairs, {len(hostable)} can host them, "
+                        f"{sum(n > 1 for n in carriers.values())} carry them twice")
+    for e in examples:
+        rows = sorted(by_sid.get(e["session_id"], []), key=lambda a: a["start"])
+        if "p2" not in e:
+            if rows:
+                problems.append(f"{e['session_id']}: part 2 labels in a file without pairs")
+            continue
+        roles = Counter(a["role"] for a in rows)
+        if roles != {"positive": e["p2"]["pairs"], "trap": e["p2"]["pairs"], "near_miss": 1}:
+            problems.append(f"{e['session_id']}: part 2 roles {dict(roles)} for {e['p2']['pairs']} pairs")
+        pos = Counter(a["key"] for a in rows if a["role"] == "positive")
+        trap = Counter(a["key"] for a in rows if a["role"] == "trap")
+        if pos != trap:
+            problems.append(f"{e['session_id']}: positive keys {dict(pos)} but trap keys {dict(trap)}")
+        if any(a["gold"] != (a["role"] == "positive") for a in rows):
+            problems.append(f"{e['session_id']}: a part 2 trap is gold or a positive is not")
+        if G.host_style(e["section_no"], e["format"]) != e["p2"]["style"]:
+            problems.append(f"{e['session_id']}: host style {e['p2']['style']} is not the format's")
+        try:
+            GR.check(e["format"], texts.get(e["session_id"], ""), rows, tuple(e["p2"]["block"]))
+        except GR.GrammarError as err:
+            problems.append(f"{e['session_id']}: grammar: {err}")
+    return problems
 
 
 def summary(spec, examples, texts, annotations) -> dict:
@@ -455,11 +546,36 @@ def summary(spec, examples, texts, annotations) -> dict:
         "part1": {"examples": sum(e["part"] == 1 for e in examples), "labels": len(p1),
                   "gold": sum(a["gold"] for a in p1), "not_gold": sum(not a["gold"] for a in p1), "by_kind": kinds(p1),
                   "examples_with_gold": len({a["session_id"] for a in p1 if a["gold"]})},
-        "part2": {"examples": sum(e["part"] == 2 for e in examples), "labels": len(p2),
-                  "gold": sum(a["gold"] for a in p2), "not_gold": sum(not a["gold"] for a in p2), "by_kind": kinds(p2),
-                  "formats": len({e["format"] for e in examples if e["part"] == 2}),
-                  "separators": dict(sorted(Counter(a["separator"] for a in p2).items())),
-                  "keys": dict(sorted(Counter(a["key"] for a in p2).items()))},
+        "part2": part2_summary(examples, p2, kinds),
+    }
+
+
+def part2_summary(examples, p2, kinds) -> dict:
+    import infra_config_generic as G
+    carriers = [e for e in examples if "p2" in e]
+    count = lambda xs: dict(sorted(Counter(xs).items()))  # noqa: E731
+    by_role = lambda role: [a for a in p2 if a["role"] == role]  # noqa: E731
+    sep_by_format = defaultdict(Counter)
+    for a in p2:
+        sep_by_format[a["format"]][a["separator"]] += 1
+    return {
+        "carrier_files": len(carriers), "carrier_share": round(len(carriers) / len(examples), 4),
+        "files_by_pairs": count(e["p2"]["pairs"] for e in carriers), "pairs": sum(e["p2"]["pairs"] for e in carriers),
+        "host_sections": len({e["section_no"] for e in carriers}),
+        "sections_without_pairs": sorted({e["section_no"] for e in examples} - {e["section_no"] for e in carriers}),
+        "host_formats": count(e["format"] for e in carriers), "host_styles": count(e["p2"]["style"] for e in carriers),
+        "labels": len(p2), "gold": sum(a["gold"] for a in p2), "not_gold": sum(not a["gold"] for a in p2), "by_kind": kinds(p2),
+        "roles": count(a["role"] for a in p2),
+        "keys": {k: {"positive": sum(a["key"] == k for a in by_role("positive")), "trap": sum(a["key"] == k for a in by_role("trap"))}
+                 for k in G.KEYS},
+        "positive_value_kinds": count(a["pair_value_kind"] for a in by_role("positive")),
+        "trap_categories": count(a["trap_category"] for a in by_role("trap")),
+        "trap_kinds": count(a["pair_value_kind"] for a in by_role("trap")),
+        "near_miss_keys": count(a["key"] for a in by_role("near_miss")),
+        "separators": count(a["separator"] for a in p2),
+        "separators_by_format": {f: dict(sorted(c.items())) for f, c in sorted(sep_by_format.items())},
+        "syntax": count(a["syntax"] for a in p2),
+        "grammar_check": {f: GR.METHOD[f] for f in sorted(sep_by_format)},
     }
 
 

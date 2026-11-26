@@ -1,19 +1,19 @@
 {
   "artifacts": {
     "groups.jsonl": {
-      "sha256": "b751e9e0506b54d6309a0d71190038d1dad58b8f7a8a865836fead501671c65a"
+      "sha256": "eb49b3aaa6f0fb9f535dec1a65f12a5ef6ad0bf36ebb39abc6c9e7da692352ae"
     },
     "test.txt": {
-      "sha256": "56eaab600ace7ac08b1a02221a8d617eb51651af50757c8b440cd9e87f44c273"
+      "sha256": "bb4f1a9d18e07a734907849ed67e654ee3ef22591a65218ab7d76da111ffcf21"
     },
     "train.txt": {
-      "sha256": "ee6b7d6508787fdfb58a4bb0d70d97435a0a0f15f2de2cf2cacb426b12578750"
+      "sha256": "56c8d0469cc734c3e9118860045af46d4eb2227f75fac1d72de15b89b1130bca"
     }
   },
-  "assignment_unit": "part 1: one spec item (its 5 examples); part 2: one file format (its files)",
+  "assignment_unit": "one spec item (its 5 examples, part 2 pairs embedded in one of them)",
   "inputs": {
-    "gold": "8034608a02a5803608e84319a3d2df53bdd95bb6a80604e8cdb26e7cd964ac4e",
-    "sessions": "ef0a6c062bd8fd5c89a713c204494e47f51a5222478b0199252da6c3268a7716"
+    "gold": "3b81e4022d4d52029e6b8bb27217ed82815335a97bf45177d245467ac9f66635",
+    "sessions": "42e7146b0e2ce8f0aa79bb23e431f601c94a828c91fa51ba475046ce8bc5105b"
   },
   "per_part": true,
   "seed": "infra-config-v1",
@@ -21,25 +21,15 @@
     "test": {
       "part1": {
         "examples": 750,
-        "examples_with_gold": 488,
+        "examples_with_gold": 537,
         "groups": 150
-      },
-      "part2": {
-        "examples": 28,
-        "examples_with_gold": 28,
-        "groups": 7
       }
     },
     "train": {
       "part1": {
         "examples": 3005,
-        "examples_with_gold": 1961,
+        "examples_with_gold": 2148,
         "groups": 601
-      },
-      "part2": {
-        "examples": 124,
-        "examples_with_gold": 124,
-        "groups": 31
       }
     }
   },
