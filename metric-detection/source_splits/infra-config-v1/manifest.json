@@ -1,0 +1,48 @@
+{
+  "artifacts": {
+    "groups.jsonl": {
+      "sha256": "b751e9e0506b54d6309a0d71190038d1dad58b8f7a8a865836fead501671c65a"
+    },
+    "test.txt": {
+      "sha256": "56eaab600ace7ac08b1a02221a8d617eb51651af50757c8b440cd9e87f44c273"
+    },
+    "train.txt": {
+      "sha256": "ee6b7d6508787fdfb58a4bb0d70d97435a0a0f15f2de2cf2cacb426b12578750"
+    }
+  },
+  "assignment_unit": "part 1: one spec item (its 5 examples); part 2: one file format (its files)",
+  "inputs": {
+    "gold": "8034608a02a5803608e84319a3d2df53bdd95bb6a80604e8cdb26e7cd964ac4e",
+    "sessions": "ef0a6c062bd8fd5c89a713c204494e47f51a5222478b0199252da6c3268a7716"
+  },
+  "per_part": true,
+  "seed": "infra-config-v1",
+  "splits": {
+    "test": {
+      "part1": {
+        "examples": 750,
+        "examples_with_gold": 488,
+        "groups": 150
+      },
+      "part2": {
+        "examples": 28,
+        "examples_with_gold": 28,
+        "groups": 7
+      }
+    },
+    "train": {
+      "part1": {
+        "examples": 3005,
+        "examples_with_gold": 1961,
+        "groups": 601
+      },
+      "part2": {
+        "examples": 124,
+        "examples_with_gold": 124,
+        "groups": 31
+      }
+    }
+  },
+  "test_share_target": 0.2,
+  "version": "infra-config-v1"
+}

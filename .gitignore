@@ -27,6 +27,13 @@ metric-detection/**/*_from_Nemotron-PII.jsonl
 metric-detection/**/*_from_openhands-feedback.jsonl
 metric-detection/**/*_from_SWE-Gym.jsonl
 metric-detection/**/*_from_noseyparker.jsonl
+# infra-config source dataset (build_infra_config.py): fake credentials in real formats, rebuilt byte for byte;
+# only its coverage tables and manifest (no values) stay in git
+metric-detection/infra-config/*/*
+!metric-detection/infra-config/*/coverage.csv
+!metric-detection/infra-config/*/coverage.md
+!metric-detection/infra-config/*/manifest.json
+metric-detection/**/*_from_infra-config.jsonl
 # trajectory sets, merged (*_from_trajectory.jsonl) and the older one-batch names (*_from_trajectory-<batch>.jsonl)
 metric-detection/**/*_from_trajectory.jsonl
 metric-detection/**/*_from_trajectory-*.jsonl

@@ -1,0 +1,483 @@
+"""Build the infra-config source dataset: synthetic infrastructure config files with every labeled value annotated.
+
+Run from the repository root:
+  python3 metric-detection/scripts/build_infra_config.py            writes metric-detection/infra-config/infra-config-v1/
+  python3 metric-detection/scripts/build_infra_config.py --check    builds in memory and verifies, writes nothing
+
+Two parts (README_infra-config.md):
+  part1  coverage of infra-config-secret-keys.md: every ### section (a file type) and every item (- bullet, except
+         the 출처 lines) gets exactly EXAMPLES files of that type, each holding the item's key with a value in the
+         encoding the item names. The catalog (infra_config_catalog.py) is checked against a parse of the spec, so an
+         item cannot be skipped or misaligned.
+  part2  generic keys (key, value, data, k, blob, ...) with many separators and file formats
+         (infra_config_generic.py): secret values that only their shape and context give away, next to the same
+         keys holding numbers, hashes, ids, names, paths and switches.
+
+Outputs, under --out:
+  files/<session_id>/<path>   one file per example, at a path of its type (home/<user>/.aws/credentials, values.yaml)
+  examples.jsonl              one row per file: session_id, part, path, format, section and item (part 1) or format
+                              and pair summary (part 2), group_id (all examples of one item or one format share it)
+  annotations.jsonl           one row per labeled value: file, line, column, char span, gold, kind, type, value kind,
+                              part 1 section/item, part 2 key/separator/value kind, and the sha256 of the value (no
+                              values: they are in the files)
+  coverage.csv, coverage.md   part 1: section -> item -> examples and labels (no values); coverage.md per section
+  manifest.json               counts and sha256 of the files above
+
+Every value is synthetic (infra_config_values.py, from value_gen.Draw with seed SEED). Gold values are checked with
+label_rules while building: none is a kind LABELING.md excludes, every span is normalized, no common value sits
+outside a credential position, and a value whose format decides its type has that type.
+"""
+from __future__ import annotations
+
+import argparse
+import base64
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import shutil
+
+import infra_config_values as IV
+from label_rules import common_outside_slot, exclusion_kind, expected_type, normalize_span
+from value_gen import ALNUM, B64, B64URL, HEX, Draw
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SPEC = REPO_ROOT / "infra-config-secret-keys.md"
+VERSION = "infra-config-v1"
+SEED = "infra-config-v1"
+OUT = REPO_ROOT / "metric-detection" / "infra-config" / VERSION
+EXAMPLES = 5
+MAX_ATTEMPTS = 40
+
+TOKEN = re.compile(r"«(.+?)»", re.S)
+CTX = re.compile(r"‹(\w+)›")
+SPEC_ALT = re.compile(r"^(?P<kind>[a-z0-9_]+)(?::(?P<flavor>[\w.-]+))?(?:=(?P<arg>.*?))?"
+                      r"(?P<mods>(?:\|(?:b64|json|esc|cont|wrap64|upper|xmlq|indent=\d+))*)(?:@(?P<type>[A-Z_]+))?$", re.S)
+
+
+# ---- the spec ----------------------------------------------------------------------------------------------------
+
+@dataclass
+class SpecItem:
+    number: int  # 1-based within its section
+    text: str
+    line: int
+
+
+@dataclass
+class SpecSection:
+    number: int  # 1-based in the file
+    group: str
+    title: str
+    line: int
+    items: list[SpecItem] = field(default_factory=list)
+
+
+def parse_spec(path: Path = SPEC) -> list[SpecSection]:
+    """### headings are sections; each top-level "- " bullet under one is an item, except the "- 출처:" source lines.
+    Indented bullets ("  - 근거: ...") are the evidence of the item above, not items of their own."""
+    sections, group = [], None
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.startswith("## "):
+            group = line[3:].strip()
+        elif line.startswith("### "):
+            sections.append(SpecSection(len(sections) + 1, group, line[4:].strip(), n))
+        elif line.startswith("- ") and sections and not line.startswith("- 출처"):
+            sec = sections[-1]
+            sec.items.append(SpecItem(len(sec.items) + 1, line[2:].strip(), n))
+    return sections
+
+
+# ---- rendering ---------------------------------------------------------------------------------------------------
+
+@dataclass
+class Token:
+    start: int
+    end: int
+    gold: bool
+    kind: str
+    type: str | None
+    value_kind: str
+
+
+class Retry(Exception):
+    pass
+
+
+def _modify(text: str, mods: str) -> str:
+    for mod in filter(None, mods.split("|")):
+        if mod == "b64":
+            text = base64.b64encode(text.encode()).decode()
+        elif mod == "json":
+            text = json.dumps(text)[1:-1]
+        elif mod == "esc":
+            text = text.replace("\n", "\\n")
+        elif mod == "cont":  # a Java properties value continued over lines
+            text = text.replace("\n", " \\\n")
+        elif mod == "wrap64":
+            text = "\n".join(text[i:i + 64] for i in range(0, len(text), 64))
+        elif mod == "upper":
+            text = text.upper()
+        elif mod == "xmlq":
+            text = text.replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+        elif mod.startswith("indent="):
+            text = text.replace("\n", "\n" + " " * int(mod[7:]))
+    return text
+
+
+def random_value(d: Draw, flavor: str, arg: str | None) -> str:
+    """Part 2 positives: rnd:hex=N, rnd:b64=N / rnd:b64pad=N / rnd:b64url=N / rnd:b64urlpad=N (N bytes),
+    rnd:alnum=N, rnd:mixed=N (characters)."""
+    n = int(arg or 32)
+    if flavor == "hex":
+        return d.chars(n, HEX)
+    if flavor == "hexu":
+        return d.chars(n, "0123456789ABCDEF")
+    if flavor == "b64":
+        return IV.b64(d.raw(n)).rstrip("=")
+    if flavor == "b64pad":
+        return IV.b64(d.raw(n))
+    if flavor == "b64url":
+        return IV.b64url(d.raw(n))
+    if flavor == "b64urlpad":
+        return IV.b64url(d.raw(n), pad=True)
+    if flavor == "alnum":
+        return IV.alnum_first(d, n)
+    if flavor == "mixed":
+        return IV.alnum_first(d, n, ALNUM + "-_")
+    raise KeyError(flavor)
+
+
+def render(template: str, ctx: dict, variant: int, seed: str) -> tuple[str, list[Token]]:
+    """Fill ‹context› names, then generate each «value» token left to right, recording its span."""
+    text = CTX.sub(lambda m: ctx[m.group(1)], template)
+    out, tokens, pos = [], [], 0
+    length = 0
+    for n, m in enumerate(TOKEN.finditer(text)):
+        out.append(text[pos:m.start()])
+        length += m.start() - pos
+        alts = m.group(1).split("¦")
+        spec = SPEC_ALT.match(alts[variant % len(alts)])
+        if not spec:
+            raise ValueError(f"bad token «{m.group(1)}»")
+        kind, flavor, arg, mods, typ = spec.group("kind", "flavor", "arg", "mods", "type")
+        if arg is not None and ";" in arg and kind not in ("cmd",):
+            args = arg.split(";")
+            arg = args[variant % len(args)]
+        d = Draw(f"{seed}:t{n}")
+        if kind == "rnd":
+            value, gold, label, vtype = random_value(d, flavor, arg), True, "gold", "SECRET"
+        else:
+            value, gold, label, vtype = IV.value(d, kind, flavor, arg, ctx)
+        value = _modify(value, mods or "")
+        out.append(value)
+        tokens.append(Token(length, length + len(value), gold, label, (typ or vtype) if gold else None,
+                            kind + (f":{flavor}" if flavor else "")))
+        length += len(value)
+        pos = m.end()
+    out.append(text[pos:])
+    return "".join(out), tokens
+
+
+def check_gold(text: str, tokens: list[Token]):
+    """LABELING.md "검증" 1, 2, 4 and the common-value rule on every gold token; raise Retry to draw again."""
+    for t in tokens:
+        if not t.gold:
+            continue
+        value = text[t.start:t.end]
+        if not value.strip():
+            raise Retry("empty gold")
+        if normalize_span(text, t.start, t.end) != (t.start, t.end):
+            raise Retry(f"not normalized: {value[:30]!r}")
+        if t.type != "PRIVATE_KEY":
+            if (why := exclusion_kind(text, t.start, t.end)):
+                raise Retry(f"{why}: {value[:30]!r}")
+            if common_outside_slot(text, t.start, t.end):
+                raise Retry(f"common outside slot: {value[:30]!r}")
+        if (want := expected_type(value)) and want != t.type:
+            t.type = want
+    golds = [text[t.start:t.end] for t in tokens if t.gold]
+    if len(set(golds)) != len(golds):
+        raise Retry("repeated gold value")
+
+
+def build_example(session_id: str, template: str, variant: int, quotes: str | None = None,
+                  extra_ctx: dict | None = None, path: str | None = None):
+    """(path, text, tokens, attempts) for one example, drawing again until every gold value passes check_gold."""
+    last = None
+    for attempt in range(MAX_ATTEMPTS):
+        seed = f"{SEED}:{session_id}:{attempt}"
+        ctx = IV.context(Draw(seed + ":ctx"))
+        ctx["q"] = quotes if quotes is not None else ""
+        ctx.update(extra_ctx or {})
+        try:
+            text, tokens = render(template, ctx, variant, seed)
+            check_gold(text, tokens)
+        except Retry as e:
+            last = e
+            continue
+        return (path.format(**ctx) if path else None), text, tokens, attempt
+    raise RuntimeError(f"{session_id}: no valid draw in {MAX_ATTEMPTS} attempts ({last})")
+
+
+def line_col(text: str, offset: int) -> tuple[int, int]:
+    line = text.count("\n", 0, offset) + 1
+    return line, offset - (text.rfind("\n", 0, offset) + 1) + 1
+
+
+def slug(title: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return s[:40] or "section"
+
+
+# ---- part 1 ------------------------------------------------------------------------------------------------------
+
+def check_catalog(spec: list[SpecSection], catalog: list[dict]) -> list[str]:
+    """Problems that keep the catalog from covering the spec one to one: section titles in order, item counts, and
+    each item's anchor text inside the spec bullet it stands for."""
+    problems = []
+    if [s.title for s in spec] != [c["title"] for c in catalog]:
+        missing = [s.title for s in spec if s.title not in {c["title"] for c in catalog}]
+        extra = [c["title"] for c in catalog if c["title"] not in {s.title for s in spec}]
+        problems.append(f"section titles differ from the spec (missing {missing}, extra {extra})")
+    for s, c in zip(spec, catalog):
+        if len(s.items) != len(c["items"]):
+            problems.append(f"§{s.number} {s.title}: spec has {len(s.items)} items, catalog {len(c['items'])}")
+            continue
+        for item, (anchor, *_) in zip(s.items, c["items"]):
+            if anchor not in item.text:
+                problems.append(f"§{s.number} {s.title} item {item.number}: anchor {anchor!r} not in {item.text[:60]!r}")
+        for anchor, template, *override in c["items"]:
+            forms = override[0] if override else c["forms"]
+            # a list as long as the forms pairs template i with form i; another length cycles within one format
+            if isinstance(template, list) and len(template) != len(forms) and len({f["format"] for f in forms}) > 1:
+                problems.append(f"§{s.number} {s.title} {anchor!r}: {len(template)} templates for {len(forms)} forms")
+    return problems
+
+
+def part1(spec: list[SpecSection], catalog: list[dict]):
+    if problems := check_catalog(spec, catalog):
+        raise SystemExit("catalog does not match the spec:\n  " + "\n  ".join(problems))
+    for s, c in zip(spec, catalog):
+        for item, (anchor, template, *override) in zip(s.items, c["items"]):
+            forms = override[0] if override else c["forms"]
+            for v in range(EXAMPLES):
+                f = v % len(forms)
+                form = forms[f]
+                body = template[v % len(template)] if isinstance(template, list) else template
+                heads, tails = form.get("head", [""]), form.get("tail", [""])
+                full = heads[v % len(heads)] + body + tails[v % len(tails)]
+                quotes = form.get("quotes", [""])
+                sid = f"ic-p1-s{s.number:03d}-i{item.number:02d}-e{v}"
+                paths = form["path"]
+                p, text, tokens, attempts = build_example(sid, full, v, quotes[v % len(quotes)],
+                                                          path=paths[v % len(paths)])
+                if not tokens:
+                    raise SystemExit(f"{sid}: example has no labeled value")
+                yield {
+                    "session_id": sid, "part": 1, "path": p, "format": form["format"],
+                    "group_id": f"ic-p1-s{s.number:03d}-i{item.number:02d}",
+                    "section_no": s.number, "section": s.title, "section_group": s.group,
+                    "item_no": item.number, "item_anchor": anchor, "spec_line": item.line, "variant": v,
+                    "attempts": attempts,
+                }, text, [{"section_no": s.number, "item_no": item.number, "part": 1, **vars(t)} for t in tokens]
+
+
+# ---- writing -----------------------------------------------------------------------------------------------------
+
+def build_all():
+    import infra_config_catalog
+    import infra_config_generic
+    spec = parse_spec()
+    examples, texts, annotations = [], {}, []
+    for meta, text, toks in list(part1(spec, infra_config_catalog.SECTIONS)) + list(infra_config_generic.part2()):
+        sid = meta["session_id"]
+        if sid in texts:
+            raise SystemExit(f"duplicate session id {sid}")
+        examples.append(meta)
+        texts[sid] = text
+        for n, t in enumerate(toks):
+            line, col = line_col(text, t["start"])
+            value = text[t["start"]:t["end"]]
+            annotations.append({"session_id": sid, "file": f"files/{sid}/{meta['path']}", "label_id": n,
+                                "line": line, "column": col, **t, "length": len(value),
+                                "value_sha256": hashlib.sha256(value.encode()).hexdigest()})
+    return spec, examples, texts, annotations
+
+
+def coverage_rows(spec, examples, annotations):
+    by_item = defaultdict(list)
+    for a in annotations:
+        if a["part"] == 1:
+            by_item[(a["section_no"], a["item_no"])].append(a)
+    ex_by_item = Counter((e["section_no"], e["item_no"]) for e in examples if e["part"] == 1)
+    rows = []
+    for s in spec:
+        for item in s.items:
+            labels = by_item[(s.number, item.number)]
+            kinds = Counter("gold:" + a["type"] if a["gold"] else a["kind"] for a in labels)
+            rows.append({"section_no": s.number, "group": s.group, "section": s.title, "item_no": item.number,
+                         "spec_line": item.line, "examples": ex_by_item[(s.number, item.number)],
+                         "labels": len(labels), "gold": sum(a["gold"] for a in labels),
+                         "not_gold": sum(not a["gold"] for a in labels),
+                         "label_kinds": " ".join(f"{k}={v}" for k, v in sorted(kinds.items())),
+                         "item": item.text})
+    return rows
+
+
+def write(out: Path):
+    spec, examples, texts, annotations = build_all()
+    if out.exists():
+        shutil.rmtree(out)
+    files = out / "files"
+    for e in examples:
+        target = files / e["session_id"] / e["path"]
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(texts[e["session_id"]], encoding="utf-8")
+    jl = lambda rows: "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows).encode()  # noqa: E731
+    blobs = {"examples.jsonl": jl(examples), "annotations.jsonl": jl(annotations)}
+    import csv
+    rows = coverage_rows(spec, examples, annotations)
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=list(rows[0]), lineterminator="\n")
+    w.writeheader()
+    w.writerows(rows)
+    blobs["coverage.csv"] = buf.getvalue().encode()
+    blobs["coverage.md"] = coverage_md(rows).encode()
+    for name, blob in blobs.items():
+        (out / name).write_bytes(blob)
+    manifest = summary(spec, examples, texts, annotations)
+    manifest["artifacts"] = {name: hashlib.sha256(blob).hexdigest() for name, blob in sorted(blobs.items())}
+    manifest["files_sha256"] = hashlib.sha256(b"".join(
+        f"{e['session_id']}/{e['path']}\0".encode() + texts[e["session_id"]].encode() + b"\0" for e in examples)).hexdigest()
+    (out / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1, sort_keys=True) + "\n")
+    return manifest
+
+
+def coverage_md(rows) -> str:
+    """Section-level view of coverage.csv: every ### section, its items, and the labels of their examples."""
+    out = ["# infra-config-v1 part 1 coverage", "",
+           f"{len({r['section_no'] for r in rows})} sections, {len(rows)} items, {sum(r['examples'] for r in rows)} examples "
+           f"(every item exactly {EXAMPLES}). Per item: coverage.csv. No values here.", "",
+           "| # | group | section | items | examples | gold | not gold | label kinds |", "|---|---|---|---|---|---|---|---|"]
+    by_section = defaultdict(list)
+    for r in rows:
+        by_section[(r["section_no"], r["group"], r["section"])].append(r)
+    for (no, group, title), items in sorted(by_section.items()):
+        kinds = Counter()
+        for r in items:
+            for part in r["label_kinds"].split():
+                k, v = part.rsplit("=", 1)
+                kinds[k] += int(v)
+        out.append(f"| {no} | {group} | {title.replace('|', '/')} | {len(items)} | {sum(r['examples'] for r in items)} | "
+                   f"{sum(r['gold'] for r in items)} | {sum(r['not_gold'] for r in items)} | "
+                   + ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) + " |")
+    return "\n".join(out) + "\n"
+
+
+def verify(out: Path) -> dict:
+    """Re-read a written dataset and check it against the spec: every section and item of the spec has exactly
+    EXAMPLES examples, each with at least one labeled value; coverage.csv lists exactly the spec's items; every
+    annotation's span is the value it hashes, at its line and column, in a file that exists; gold values pass
+    label_rules (check_gold); part 2 has as many traps as positives per format and every key in both; the manifest
+    hashes match. Raises SystemExit listing the problems."""
+    import csv
+    problems = []
+    spec = parse_spec()
+    examples = [json.loads(x) for x in (out / "examples.jsonl").read_text().splitlines()]
+    annotations = [json.loads(x) for x in (out / "annotations.jsonl").read_text().splitlines()]
+    texts = {}
+    for e in examples:
+        f = out / "files" / e["session_id"] / e["path"]
+        if not f.is_file():
+            problems.append(f"missing file {f}")
+            continue
+        texts[e["session_id"]] = f.read_text(encoding="utf-8")
+    per_item = Counter((e["section_no"], e["item_no"]) for e in examples if e["part"] == 1)
+    for s in spec:
+        for item in s.items:
+            if per_item[(s.number, item.number)] != EXAMPLES:
+                problems.append(f"§{s.number} item {item.number}: {per_item[(s.number, item.number)]} examples, want {EXAMPLES}")
+    if extra := set(per_item) - {(s.number, i.number) for s in spec for i in s.items}:
+        problems.append(f"examples for items not in the spec: {sorted(extra)[:5]}")
+    cov = list(csv.DictReader(io.StringIO((out / "coverage.csv").read_text())))
+    if [(int(r["section_no"]), int(r["item_no"]), r["item"]) for r in cov] != [(s.number, i.number, i.text) for s in spec for i in s.items]:
+        problems.append("coverage.csv does not list exactly the spec's items in order")
+    labeled = Counter(a["session_id"] for a in annotations)
+    problems += [f"{e['session_id']}: no labeled value" for e in examples if not labeled[e["session_id"]]]
+    tokens = defaultdict(list)
+    for a in annotations:
+        text = texts.get(a["session_id"], "")
+        value = text[a["start"]:a["end"]]
+        if hashlib.sha256(value.encode()).hexdigest() != a["value_sha256"] or line_col(text, a["start"]) != (a["line"], a["column"]):
+            problems.append(f"{a['session_id']} label {a['label_id']}: span does not match the file")
+        tokens[a["session_id"]].append(Token(a["start"], a["end"], a["gold"], a["kind"], a["type"], a["value_kind"]))
+    for sid, toks in tokens.items():
+        want = [t.type for t in toks]
+        try:
+            check_gold(texts.get(sid, ""), toks)
+        except Retry as e:
+            problems.append(f"{sid}: {e}")
+        if [t.type for t in toks] != want:
+            problems.append(f"{sid}: a gold type disagrees with label_rules.expected_type")
+    p2 = [a for a in annotations if a["part"] == 2]
+    for fmt in sorted({a["format"] for a in p2}):
+        rows = [a for a in p2 if a["format"] == fmt]
+        roles = Counter(a["role"] for a in rows)
+        if roles["positive"] != roles["trap"]:
+            problems.append(f"part 2 {fmt}: {roles['positive']} positives, {roles['trap']} traps")
+        for role in ("positive", "trap"):
+            keys = {a["key"] for a in rows if a["role"] == role}
+            if len(keys) != 16:
+                problems.append(f"part 2 {fmt}: {role} keys cover {len(keys)} of 16")
+        if any(a["gold"] != (a["role"] == "positive") for a in rows):
+            problems.append(f"part 2 {fmt}: a trap is gold or a positive is not")
+    manifest = json.loads((out / "manifest.json").read_text())
+    for name, digest in manifest["artifacts"].items():
+        if hashlib.sha256((out / name).read_bytes()).hexdigest() != digest:
+            problems.append(f"{name}: sha256 differs from manifest.json")
+    if problems:
+        raise SystemExit(f"verify failed: {len(problems)} problem(s)\n  " + "\n  ".join(problems[:50]))
+    return {"verified": str(out), "sections": len(spec), "items": sum(len(s.items) for s in spec),
+            "examples": len(examples), "annotations": len(annotations)}
+
+
+def summary(spec, examples, texts, annotations) -> dict:
+    p1 = [a for a in annotations if a["part"] == 1]
+    p2 = [a for a in annotations if a["part"] == 2]
+    kinds = lambda rows: dict(sorted(Counter("gold:" + a["type"] if a["gold"] else a["kind"] for a in rows).items()))  # noqa: E731
+    return {
+        "version": VERSION, "seed": SEED, "spec": {"path": SPEC.name, "sha256": hashlib.sha256(SPEC.read_bytes()).hexdigest(),
+                                                   "sections": len(spec), "items": sum(len(s.items) for s in spec)},
+        "part1": {"examples": sum(e["part"] == 1 for e in examples), "labels": len(p1),
+                  "gold": sum(a["gold"] for a in p1), "not_gold": sum(not a["gold"] for a in p1), "by_kind": kinds(p1),
+                  "examples_with_gold": len({a["session_id"] for a in p1 if a["gold"]})},
+        "part2": {"examples": sum(e["part"] == 2 for e in examples), "labels": len(p2),
+                  "gold": sum(a["gold"] for a in p2), "not_gold": sum(not a["gold"] for a in p2), "by_kind": kinds(p2),
+                  "formats": len({e["format"] for e in examples if e["part"] == 2}),
+                  "separators": dict(sorted(Counter(a["separator"] for a in p2).items())),
+                  "keys": dict(sorted(Counter(a["key"] for a in p2).items()))},
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--check", action="store_true", help="build in memory and print the summary; write nothing")
+    parser.add_argument("--verify", action="store_true", help="check a written dataset (--out) against the spec; write nothing")
+    args = parser.parse_args()
+    if args.verify:
+        print(json.dumps(verify(args.out), ensure_ascii=False, indent=1))
+        return
+    if args.check:
+        spec, examples, texts, annotations = build_all()
+        print(json.dumps(summary(spec, examples, texts, annotations), ensure_ascii=False, indent=1))
+        return
+    print(json.dumps(write(args.out), ensure_ascii=False, indent=1))
+
+
+if __name__ == "__main__":
+    main()

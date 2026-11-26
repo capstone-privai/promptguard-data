@@ -1,0 +1,752 @@
+section_no,group,section,item_no,spec_line,examples,labels,gold,not_gold,label_kinds,item
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,1,8,5,5,5,0,gold:SECRET=5,"고정 스키마 없음: dotenv는 `KEY=VALUE` 줄 형식 규칙만 정의함 (`#` 주석, 따옴표 값, 큰따옴표 안 `\n` 확장, 여러 줄 값 지원). 비밀값 key는 앱이 정하는 임의 이름."
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,2,9,5,10,10,0,gold:PASSWORD=2 gold:PRIVATE_KEY=5 gold:SECRET=3,`<임의KEY>`: 임의 비밀값 (평문). 여러 줄 개인키는 따옴표 값으로 들어갈 수 있음
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,3,10,5,10,0,10,setting=10,"`NEXT_PUBLIC_*`: Next.js에서 브라우저로 노출되는 공개 변수 접두사 (비밀값 부적합, 오탐 구분용) (평문)"
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,4,11,5,10,0,10,setting=10,`VITE_*`: Vite에서 클라이언트로 노출되는 접두사. 문서가 비밀값 금지로 명시 (평문)
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,5,12,5,5,5,0,gold:PASSWORD=5,"`DB_PASSWORD` (Vite 문서 예시): 접두사 없는 변수는 서버/빌드에서만 사용, 비밀값 예시 (평문)"
+1,컨테이너 / 오케스트레이션,`.env` / `.env.production` / `.env.local`,6,13,5,5,5,0,gold:TOKEN=5,"`DOCKER_AUTH_CONFIG`: Docker CLI가 읽는 환경변수, 값은 `{""auths"":{host:{""auth"":base64(user:pat)}}}` JSON (JSON 안 base64)"
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,1,17,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,"`services.*.environment`: 컨테이너 환경변수 전체 (map 또는 `KEY=VALUE` 리스트, 평문)"
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,2,18,5,5,0,5,reference=5,`services.*.env_file`: 환경변수 파일 경로. 값 자체는 없고 참조 (경로)
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,3,19,5,5,5,0,gold:TOKEN=5,"`services.*.build.args`: 빌드 인자, 비밀값이 이미지 기록에 남을 수 있음 (평문)"
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,4,20,5,5,0,5,reference=5,`services.*.build.secrets`: 빌드 시 허용할 secret 이름 참조 (참조)
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,5,21,5,10,0,10,reference=5 setting=5,`services.*.build.ssh`: SSH 인증 `default` 또는 `ID=path` (PEM 파일 경로 또는 agent 소켓 경로)
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,6,22,5,10,0,10,reference=10,"`services.*.secrets`: 서비스에 부여할 secret 참조 (`source`, `target`, `uid`, `gid`, `mode`) (참조, `/run/secrets/<name>`)"
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,7,23,5,5,0,5,reference=5,`secrets.<name>.file`: 비밀값 파일 경로 (참조)
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,8,24,5,5,0,5,reference=5,`secrets.<name>.environment`: 비밀값을 담은 환경변수 이름 (참조)
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,9,25,5,5,5,0,gold:PASSWORD=5,"`configs.<name>.content`: 인라인 설정 내용, 비밀값이 섞일 수 있음 (평문)"
+2,컨테이너 / 오케스트레이션,`docker-compose.yml`,10,26,5,10,0,10,reference=10,`configs.<name>.file` / `configs.<name>.environment`: 설정 파일 경로 / 환경변수 이름 (참조)
+3,컨테이너 / 오케스트레이션,`Dockerfile`,1,30,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`ENV <key>=<value>`: 이미지에 남는 환경변수 (평문)
+3,컨테이너 / 오케스트레이션,`Dockerfile`,2,31,5,5,5,0,gold:PASSWORD=2 gold:SECRET=2 gold:TOKEN=1,"`ARG <name>[=<default>]`: 빌드 인자, 기본값에 비밀값이 들어갈 수 있음 (평문)"
+3,컨테이너 / 오케스트레이션,`Dockerfile`,3,32,5,5,0,5,reference=5,"`RUN --mount=type=secret,id=<id>`: secret 참조 id (참조)"
+3,컨테이너 / 오케스트레이션,`Dockerfile`,4,33,5,15,0,15,reference=10 setting=5,"`RUN --mount=type=secret,target=<path>` / `env=<VAR>` / `required`: 마운트 경로 / 환경변수로 주입 / 필수 여부 (참조)"
+3,컨테이너 / 오케스트레이션,`Dockerfile`,5,34,5,5,0,5,reference=5,"`RUN --mount=type=ssh` (`id`, `target`, `required`): SSH agent 소켓 참조 (참조)"
+3,컨테이너 / 오케스트레이션,`Dockerfile`,6,35,5,10,0,10,reference=10,"`docker build --secret id=<id>,src=<file>|env=<VAR>`: 빌드 명령 쪽 secret 공급 (Dockerfile 밖, 참조)"
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,1,39,5,5,5,0,gold:TOKEN=5,`auths.<registry>.auth`: base64(`username:password`) 레지스트리 자격 증명 (base64)
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,2,40,5,5,0,5,identifier=5,`auths.<registry>.username` (읽기 시 `auth`를 base64 디코드해 메모리에 채우는 필드. 저장 시에는 `username`을 비우고 `auth`(base64 `user:pass`)로 대체됨. 단 파일을 직접 편집하면 평문 `username`도 읽힘): 사용자명 (평문)
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,3,42,5,5,5,0,gold:PASSWORD=5,"`auths.<registry>.password` (읽기 시 `auth` 디코드로 채워짐, 저장 시 `auth`로 변환되어 비워짐. 직접 편집한 평문 `password`도 읽힘): 패스워드 (평문)"
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,4,44,5,5,5,0,gold:TOKEN=5,`auths.<registry>.identitytoken`: 레지스트리 접근 토큰을 얻는 identity token (평문)
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,5,45,5,5,5,0,gold:TOKEN=5,`auths.<registry>.registrytoken`: 레지스트리 bearer 토큰 (평문)
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,6,46,5,5,0,5,setting=5,"`credsStore`: 기본 credential helper 이름 (비밀값 아님, 값이 있으면 자격 증명이 외부 저장소에 있음)"
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,7,47,5,5,0,5,setting=5,"`credHelpers.<registry>`: 레지스트리별 helper 이름 (비밀값 아님, 위와 동일)"
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,8,48,5,5,5,0,gold:TOKEN=5,"`HttpHeaders.<헤더명>`: 요청에 붙는 커스텀 헤더, 인증 헤더가 들어갈 수 있음 (평문)"
+4,컨테이너 / 오케스트레이션,`~/.docker/config.json`,9,49,5,10,5,5,gold:PASSWORD=5 setting=5,"`proxies.<host>.httpProxy` / `httpsProxy` / `ftpProxy` / `allProxy`: 프록시 URL, `user:pass@` 형태 접속 문자열 가능 (평문)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,1,53,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`data.<key>`: 비밀값 맵 (base64)
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,2,54,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`stringData.<key>`: 쓰기 전용 평문 비밀값 맵 (평문)
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,3,55,5,10,5,5,gold:PASSWORD=4 gold:TOKEN=1 identifier=5,"`type: kubernetes.io/basic-auth` → `username`, `password`: 사용자명, 패스워드 또는 토큰 (data는 base64, stringData는 평문)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,4,56,5,5,5,0,gold:PRIVATE_KEY=5,"`type: kubernetes.io/ssh-auth` → `ssh-privatekey`: SSH 개인키 (PEM, base64 또는 평문)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,5,57,5,10,5,5,gold:PRIVATE_KEY=5 public_key=5,"`type: kubernetes.io/tls` → `tls.crt`, `tls.key`: 인증서와 개인키 (둘 다 필수, PEM base64). 비밀값은 `tls.key`"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,6,58,5,5,5,0,gold:SECRET=5,"`type: kubernetes.io/dockerconfigjson` → `.dockerconfigjson`: `~/.docker/config.json` 전체 (필수, base64)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,7,59,5,5,5,0,gold:SECRET=5,`type: kubernetes.io/dockercfg` → `.dockercfg`: 구형 `~/.dockercfg` 전체 (base64)
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,8,60,5,5,5,0,gold:TOKEN=5,"`type: kubernetes.io/service-account-token` → `token`: 서비스 계정 토큰 (필수, base64). 어노테이션 `kubernetes.io/service-account.name` 필수"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,9,61,5,5,0,5,public_key=5,"`type: kubernetes.io/service-account-token` → `ca.crt` (소스 주석: ""optional root certificate authority"", 선택 키), 비밀값 아님 (공개 CA 인증서)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,10,63,5,10,5,5,gold:TOKEN=5 identifier=5,"`type: bootstrap.kubernetes.io/token` → `token-id`(6자), `token-secret`(16자): 부트스트랩 토큰 (필수, base64 또는 stringData 평문)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,11,64,5,15,0,15,setting=15,"`type: bootstrap.kubernetes.io/token` → `auth-extra-groups`, `usage-bootstrap-<usage>`: 비밀값 아님 (그룹 목록, 불리언)"
+5,컨테이너 / 오케스트레이션,Kubernetes Secret 매니페스트,12,65,5,5,5,0,gold:SECRET=5,"`type: Opaque`: 임의 key, 위 규칙 없음"
+6,컨테이너 / 오케스트레이션,Kubernetes ConfigMap,1,69,5,10,5,5,gold:PASSWORD=1 gold:SECRET=4 setting=5,`data.<key>`: 임의 설정 문자열 맵 (평문). 비밀값 용도 아님이나 실수로 들어갈 수 있음
+6,컨테이너 / 오케스트레이션,Kubernetes ConfigMap,2,70,5,10,0,10,public_key=5 setting=5,`binaryData.<key>`: 바이너리 설정 맵 (base64)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,1,74,5,5,5,0,gold:TOKEN=5,`users[].user.token`: bearer 토큰 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,2,75,5,5,0,5,reference=5,`users[].user.tokenFile`: 토큰 파일 경로 (참조)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,3,76,5,5,5,0,gold:PRIVATE_KEY=5,`users[].user.client-key-data`: PEM 개인키 (base64)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,4,77,5,5,0,5,reference=5,`users[].user.client-key`: 개인키 파일 경로 (참조)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,5,78,5,5,0,5,public_key=5,"`users[].user.client-certificate-data`: 클라이언트 인증서 (base64, 공개 인증서)"
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,6,79,5,5,0,5,identifier=5,`users[].user.username`: basic 인증 사용자명 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,7,80,5,5,5,0,gold:PASSWORD=5,`users[].user.password`: basic 인증 패스워드 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,8,81,5,5,5,0,gold:SECRET=5,`users[].user.auth-provider.config.client-secret`: OIDC 클라이언트 시크릿 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,9,82,5,5,5,0,gold:TOKEN=5,`users[].user.auth-provider.config.id-token`: OIDC ID 토큰 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,10,83,5,5,5,0,gold:TOKEN=5,`users[].user.auth-provider.config.refresh-token`: OIDC 리프레시 토큰 (평문)
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,11,84,5,20,0,20,identifier=5 reference=5 setting=10,"`users[].user.auth-provider.config.<기타>`: map[string]string (AuthProviderConfig.Config). OIDC provider의 키는 `client-secret`(비밀), `id-token`(비밀), `refresh-token`(비밀), 비밀 아님: `idp-issuer-url`, `client-id`, `idp-certificate-authority`, `idp-certificate-authority-data`, `extra-scopes`. 그 외 provider별 키는 provider 구현에 따름"
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,12,86,5,5,5,0,gold:SECRET=3 gold:TOKEN=2,"`users[].user.exec.env[].value`: exec 플러그인에 넘길 환경변수 값, 비밀값 가능 (평문)"
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,13,87,5,5,5,0,gold:TOKEN=5,`users[].user.exec.args[]`: []string 평문. 스키마상 비밀 필드는 아니나 인자에 토큰을 직접 넣으면 평문 노출
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,14,89,5,15,0,15,identifier=10 setting=5,"`users[].user.as`, `as-uid`, `as-groups`: 가장(impersonation) 대상, 비밀값 아님"
+7,컨테이너 / 오케스트레이션,`~/.kube/config`,15,90,5,5,5,0,gold:PASSWORD=5,`clusters[].cluster.proxy-url`: `user:pass@` 형태 포함 가능 (평문)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,1,94,5,5,5,0,gold:SECRET=5,고정 스키마 없음: 차트마다 자유롭게 정의하는 사용자 값 파일. 아래는 대표 차트 예시일 뿐.
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,2,95,5,5,5,0,gold:PASSWORD=5,bitnami/postgresql `auth.postgresPassword`: postgres 관리자 패스워드 (평문)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,3,96,5,5,5,0,gold:PASSWORD=5,bitnami/postgresql `auth.password`: 사용자 지정 계정 패스워드 (평문)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,4,97,5,5,5,0,gold:PASSWORD=5,bitnami/postgresql `auth.replicationPassword`: 복제 계정 패스워드 (평문)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,5,98,5,5,5,0,gold:PASSWORD=5,bitnami/postgresql `auth.metricsPassword`: exporter용 계정 패스워드 (평문)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,6,99,5,10,0,10,identifier=5 setting=5,"bitnami/postgresql `auth.username`, `auth.database`: 비밀값 아님 (평문)"
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,7,100,5,5,0,5,reference=5,bitnami/postgresql `auth.existingSecret`: 기존 Secret 이름 참조 (참조)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,8,101,5,15,0,15,reference=15,bitnami/postgresql `auth.secretKeys.adminPasswordKey` / `userPasswordKey` / `replicationPasswordKey` / `metricsPasswordKey`: 기존 Secret 내 key 이름 (참조)
+8,컨테이너 / 오케스트레이션,Helm `values.yaml`,9,102,5,10,10,0,gold:PASSWORD=10,bitnami/postgresql `global.postgresql.auth.postgresPassword` / `password`: 상위 차트가 덮어쓰는 동일 값 (평문)
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,1,106,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`secretGenerator[].literals[]`: `KEY=VALUE` 비밀값 (평문)
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,2,107,5,10,0,10,reference=10,`secretGenerator[].files[]`: `[key=]파일경로` (참조)
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,3,108,5,5,0,5,reference=5,`secretGenerator[].envs[]`: dotenv 형식 파일 경로 (참조)
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,4,109,5,5,0,5,reference=5,"`secretGenerator[].env`: 단일 env 파일 경로, 구형 필드 (참조)"
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,5,110,5,5,0,5,setting=5,"`secretGenerator[].type`: Secret type, `Opaque`(기본) 또는 `kubernetes.io/tls` (tls면 `tls.key`, `tls.crt` 두 key 필요)"
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,6,111,5,15,0,15,setting=15,"`secretGenerator[].name`, `namespace`, `behavior`, `options`: 비밀값 아님"
+9,컨테이너 / 오케스트레이션,`kustomization.yaml`,7,112,5,15,5,10,gold:PASSWORD=5 reference=5 setting=5,"`configMapGenerator[].literals[]` / `files[]` / `envs[]`: 같은 구조, 비밀값이 섞일 수 있음 (평문/참조)"
+10,IaC,`*.tf`,1,118,5,5,5,0,gold:ACCESS_KEY=5,"`provider ""aws"" { access_key }`: AWS 액세스 키 ID (AKIA.../ASIA... 문자열)"
+10,IaC,`*.tf`,2,119,5,5,5,0,gold:SECRET=5,"`provider ""aws"" { secret_key }`: AWS 시크릿 액세스 키 (40자 문자열)"
+10,IaC,`*.tf`,3,120,5,5,5,0,gold:TOKEN=5,"`provider ""aws"" { token }`: AWS 세션 토큰 (임시 자격증명용 긴 문자열)"
+10,IaC,`*.tf`,4,122,5,5,5,0,gold:SECRET=5,"`provider ""azurerm"" { client_secret }`: 서비스 프린시펄 클라이언트 시크릿 (문자열)"
+10,IaC,`*.tf`,5,123,5,5,5,0,gold:PASSWORD=5,"`provider ""azurerm"" { client_certificate_password }`: PKCS#12 인증서 비밀번호"
+10,IaC,`*.tf`,6,124,5,5,5,0,gold:PRIVATE_KEY=5,"`provider ""azurerm"" { client_certificate }`: base64 PKCS#12 번들 (인증서+개인키)"
+10,IaC,`*.tf`,7,125,5,5,5,0,gold:TOKEN=5,"`provider ""azurerm"" { oidc_token }`: OIDC ID 토큰 (JWT)"
+10,IaC,`*.tf`,8,126,5,5,5,0,gold:TOKEN=5,"`provider ""azurerm"" { oidc_request_token }`: OIDC 요청 베어러 토큰"
+10,IaC,`*.tf`,9,128,5,5,2,3,gold:PRIVATE_KEY=2 reference=3,"`provider ""google"" { credentials }`: 서비스 계정 키 JSON 내용 또는 파일 경로"
+10,IaC,`*.tf`,10,129,5,5,5,0,gold:TOKEN=5,"`provider ""google"" { access_token }`: OAuth 2.0 액세스 토큰"
+10,IaC,`*.tf`,11,130,5,5,5,0,gold:TOKEN=5,"`provider ""google"" { external_credentials.identity_token }`: 외부 IdP ID 토큰"
+10,IaC,`*.tf`,12,132,5,5,5,0,gold:PASSWORD=5,"`resource ""aws_db_instance"" { password }`: DB 마스터 비밀번호 (state에 저장된다고 명시)"
+10,IaC,`*.tf`,13,133,5,5,5,0,gold:PASSWORD=5,"`resource ""aws_db_instance"" { password_wo }`: write-only DB 마스터 비밀번호"
+10,IaC,`*.tf`,14,135,5,5,5,0,gold:PASSWORD=2 gold:SECRET=3,"`variable ""<name>"" { default }`: 변수 기본값에 하드코딩된 비밀값 (임의 문자열)"
+10,IaC,`*.tf`,15,136,5,5,0,5,setting=5,"`variable ""<name>"" { sensitive }`: 비밀값 변수임을 표시하는 bool (값 자체는 아님, 탐지 단서)"
+10,IaC,`*.tf`,16,137,5,5,0,5,setting=5,"`variable ""<name>"" { ephemeral }`: state/plan 제외 표시 bool (단서)"
+11,IaC,"`terraform.tfvars`, `*.auto.tfvars`",1,141,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,"고정 key 없음: `변수명 = 값` 형식으로 variable 블록에 선언된 이름을 할당. `.tfvars`/`.auto.tfvars`(및 `.json`) 확장자 파일, `terraform.tfvars(.json)`이 자동 로드됨. 민감 값 포함 시 VCS 제외 권고"
+12,IaC,`terraform.tfstate`,1,145,5,5,5,0,gold:PASSWORD=5,"`resources[].instances[].attributes`: 리소스 속성 전체 (평문 비밀번호, 키 등 포함 가능)"
+12,IaC,`terraform.tfstate`,2,146,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`resources[].instances[].attributes_flat`: 구버전 평탄화 속성 맵
+12,IaC,`terraform.tfstate`,3,147,5,5,0,5,reference=5,`resources[].instances[].sensitive_attributes`: 민감 표시된 속성 경로 목록 (단서)
+12,IaC,`terraform.tfstate`,4,148,5,5,0,5,setting=5,`resources[].instances[].private`: provider 내부 비공개 데이터 (base64)
+12,IaC,`terraform.tfstate`,5,149,5,5,5,0,gold:PASSWORD=5,`outputs.<name>.value`: output 값 (평문 저장)
+12,IaC,`terraform.tfstate`,6,150,5,5,0,5,setting=5,`outputs.<name>.sensitive`: output 민감 표시 bool (단서)
+13,IaC,"`credentials.tfrc.json`, `.terraformrc`",1,154,5,5,5,0,gold:TOKEN=5,"`credentials ""<host>"" { token }`: HCP Terraform/Enterprise API 토큰 (예: xxxxxx.atlasv1.zzzz... 형태)"
+13,IaC,"`credentials.tfrc.json`, `.terraformrc`",2,156,5,5,5,0,gold:TOKEN=5,"`credentials.tfrc.json`의 `credentials.<host>.token`: API 토큰 (평문). `terraform login`이 이 파일(`credentials.tfrc.json`, 데이터 디렉터리)에 `{""credentials"": {""<host>"": {""token"": ""...""}}}` 형태로 저장. `.terraformrc`의 `credentials ""<host>"" { token = ""..."" }`와 동일 개념"
+13,IaC,"`credentials.tfrc.json`, `.terraformrc`",3,158,5,10,0,10,setting=10,"`credentials_helper ""<name>"" { args }`: 외부 헬퍼 인자 (비밀값 직접 저장 아님, 단서)"
+14,IaC,`Pulumi.<stack>.yaml`,1,162,5,5,0,5,encrypted=5,`config.<ns>:<key>.secure`: 스택 secrets provider로 암호화된 값 (base64 유사 문자열)
+14,IaC,`Pulumi.<stack>.yaml`,2,163,5,5,5,0,gold:SECRET=2 gold:TOKEN=3,`config.<ns>:<key>` (평문): 비암호화 구성값 (평문 비밀 유입 가능)
+14,IaC,`Pulumi.<stack>.yaml`,3,164,5,5,0,5,encrypted=5,`encryptionsalt`: passphrase provider용 base64 솔트
+14,IaC,`Pulumi.<stack>.yaml`,4,165,5,5,0,5,encrypted=5,`encryptedkey`: KMS로 암호화된 데이터 키 (클라우드 secrets provider)
+14,IaC,`Pulumi.<stack>.yaml`,5,166,5,5,0,5,setting=5,"`secretsprovider`: secrets provider 지정 (비밀값 아님, 단서)"
+15,IaC,CloudFormation 템플릿,1,170,5,5,5,0,gold:PASSWORD=5,`Parameters.<name>.Default`: 파라미터 기본값 (평문 비밀 하드코딩 가능)
+15,IaC,CloudFormation 템플릿,2,171,5,5,0,5,setting=5,`Parameters.<name>.NoEcho`: 마스킹 표시 bool (단서). 단 Metadata/Outputs 등에는 마스킹 안 됨
+15,IaC,CloudFormation 템플릿,3,173,5,5,0,5,reference=5,"`{{resolve:ssm-secure:<name>:<version>}}`, `{{resolve:secretsmanager:<secret-id>:SecretString:<json-key>:...}}`: 동적 참조 (값 자체가 아닌 참조 문자열, 단서)"
+15,IaC,CloudFormation 템플릿,4,175,5,5,5,0,gold:PASSWORD=5,"`AWS::RDS::DBInstance.Properties.MasterUserPassword`: DB 마스터 비밀번호 (문자열, ""/"", 따옴표, ""@"" 제외)"
+16,IaC,"Ansible inventory/hosts, `group_vars/`, `host_vars/`",1,179,5,5,5,0,gold:PASSWORD=5,"`ansible_password`: 원격 접속 비밀번호 (별칭 `ansible_ssh_pass`, `ansible_ssh_password`)"
+16,IaC,"Ansible inventory/hosts, `group_vars/`, `host_vars/`",2,180,5,5,5,0,gold:PASSWORD=5,"`ansible_become_password`: 권한 상승 비밀번호 (별칭 `ansible_become_pass`, `ansible_sudo_pass`)"
+16,IaC,"Ansible inventory/hosts, `group_vars/`, `host_vars/`",3,181,5,5,0,5,reference=5,"`ansible_ssh_private_key_file`: SSH 개인키 파일 경로 (키 자체 아님, 경로)"
+16,IaC,"Ansible inventory/hosts, `group_vars/`, `host_vars/`",4,183,5,5,0,5,encrypted=5,"vault 관련: 인벤토리/변수 파일에 `!vault |` 태그 + 헤더 `$ANSIBLE_VAULT;1.1;AES256` 암호문 (vault-id 지정 시 `$ANSIBLE_VAULT;1.2;AES256;<vault_id>`). 본문은 80자 단위 hex 줄. `!vault-encrypted`는 deprecated, `!vault` 사용 권장. 문서는 비밀번호 변수를 평문 저장하지 말고 vault 사용을 권고"
+17,IaC,`*.pkr.hcl` (Packer),1,188,5,5,5,0,gold:PASSWORD=5,`ssh_password`: SSH 평문 비밀번호
+17,IaC,`*.pkr.hcl` (Packer),2,189,5,5,0,5,reference=5,`ssh_private_key_file`: SSH 개인키 파일 경로
+17,IaC,`*.pkr.hcl` (Packer),3,190,5,10,5,5,gold:PASSWORD=5 reference=5,"`ssh_bastion_password`, `ssh_bastion_private_key_file`: 배스천 접속 비밀번호/키 경로"
+17,IaC,`*.pkr.hcl` (Packer),4,191,5,5,5,0,gold:PASSWORD=5,`ssh_proxy_password`: SSH 프록시 비밀번호
+17,IaC,`*.pkr.hcl` (Packer),5,192,5,5,5,0,gold:PASSWORD=5,`winrm_password`: WinRM 비밀번호
+17,IaC,`*.pkr.hcl` (Packer),6,194,5,20,15,5,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5 non_credential=5,"amazon builder `access_key`, `secret_key`, `token`, `mfa_code`: AWS 키/시크릿/세션 토큰/MFA 코드"
+18,IaC,`Vagrantfile`,1,198,5,5,5,0,gold:PASSWORD=5,`config.ssh.password`: SSH 비밀번호
+18,IaC,`Vagrantfile`,2,199,5,5,0,5,reference=5,`config.ssh.private_key_path`: SSH 개인키 경로 (문자열 또는 배열)
+18,IaC,`Vagrantfile`,3,200,5,5,5,0,gold:PASSWORD=5,`config.winrm.password`: WinRM 비밀번호
+18,IaC,`Vagrantfile`,4,202,5,20,15,5,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5 reference=5,"vagrant-aws 플러그인: `aws.access_key_id`, `aws.secret_access_key`, `aws.session_token`, `override.ssh.private_key_path`"
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",1,206,5,5,0,5,reference=5,`client_key`: 클라이언트 개인키 파일 경로 (기본 /etc/chef/client.pem)
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",2,207,5,5,0,5,reference=5,`validation_key`: validator 개인키 파일 경로 (기본 /etc/chef/validation.pem)
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",3,208,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,"`knife[:aws_access_key_id]`, `knife[:aws_secret_access_key]`, `knife[:aws_session_token]`: AWS 키/시크릿/세션 토큰 (knife-ec2)"
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",4,209,5,15,10,5,gold:PASSWORD=10 setting=5,"`knife[:ssh_password]`, `knife[:use_sudo_password]`, `knife[:user_password]`: 비밀번호"
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",5,210,5,10,5,5,gold:SECRET=5 reference=5,"`knife[:secret]`, `knife[:secret_file]`: encrypted data bag 비밀키/파일 경로"
+19,IaC,"`knife.rb` (Chef, config.rb와 동일 설정)",6,211,5,10,0,10,reference=10,"`knife[:client_key]`, `knife[:validation_key]`, `knife[:user_key]`, `knife[:admin_client_key]`: 키 파일 경로/지정"
+20,IaC,Puppet Hiera yaml,1,215,5,5,0,5,reference=5,`hiera.yaml`의 `hierarchy[].options.pkcs7_private_key`: eyaml 개인키 파일 경로
+20,IaC,Puppet Hiera yaml,2,216,5,5,0,5,reference=5,`hierarchy[].options.pkcs7_private_key_env_var`: 개인키를 담은 환경변수 이름
+20,IaC,Puppet Hiera yaml,3,217,5,10,0,10,reference=10,`hierarchy[].options.pkcs7_public_key` / `pkcs7_public_key_env_var`: 공개키 (비밀 아님)
+20,IaC,Puppet Hiera yaml,4,218,5,10,0,10,reference=5 setting=5,"`hierarchy[].options.gpg_gnupghome`, `encrypt_method`: GPG 사용 시 설정 (단서)"
+20,IaC,Puppet Hiera yaml,5,219,5,5,0,5,setting=5,참고: `lookup_options`가 아니라 eyaml `lookup_key: eyaml_lookup_key` 계층의 `options` 아래에 둔다
+20,IaC,Puppet Hiera yaml,6,220,5,10,5,5,encrypted=5 gold:PASSWORD=5,"데이터 파일(.yaml/.eyaml)은 고정 key 없음. 암호화 값은 `ENC[PKCS7,...]` 형태 (평문 값이면 유출)"
+21,CI/CD,`.github/workflows/*.yml`,1,226,5,10,8,2,gold:PASSWORD=3 gold:SECRET=4 gold:TOKEN=1 reference=2,"`env.<VAR>` / `jobs.<id>.env.<VAR>` / `jobs.<id>.steps[].env.<VAR>`: 임의 토큰/패스워드 (평문 하드코딩 가능, `${{ secrets.X }}` 참조 가능)"
+21,CI/CD,`.github/workflows/*.yml`,2,227,5,5,4,1,gold:PASSWORD=2 gold:TOKEN=2 reference=1,"`jobs.<id>.steps[].with.<input>`: 액션별 입력(token, password, ssh-key 등) (평문 가능/참조 가능, 입력 이름은 액션마다 다름)"
+21,CI/CD,`.github/workflows/*.yml`,3,228,5,10,3,7,gold:PASSWORD=3 identifier=5 reference=2,`jobs.<id>.container.credentials.username` / `.password`: 컨테이너 레지스트리 계정/패스워드 (평문 가능/참조 가능)
+21,CI/CD,`.github/workflows/*.yml`,4,229,5,10,5,5,gold:PASSWORD=5 identifier=5,`jobs.<id>.services.<service_id>.credentials.username` / `.password`: 서비스 컨테이너 레지스트리 인증 (평문 가능/참조 가능)
+21,CI/CD,`.github/workflows/*.yml`,5,230,5,5,5,0,gold:PASSWORD=5,`jobs.<id>.services.<service_id>.env.<VAR>` (예: MYSQL_ROOT_PASSWORD): 서비스 DB 패스워드 등 (평문 가능)
+21,CI/CD,`.github/workflows/*.yml`,6,231,5,5,2,3,gold:TOKEN=2 reference=3,"`jobs.<id>.secrets.<secret_id>`: 호출 워크플로의 reusable workflow 전달 시크릿 (보통 `${{ secrets.X }}` 참조, 평문도 문법상 가능)"
+21,CI/CD,`.github/workflows/*.yml`,7,232,5,5,0,5,setting=5,"`jobs.<id>.secrets: inherit`: 전체 시크릿 상속 (값 없음, 참조 방식)"
+21,CI/CD,`.github/workflows/*.yml`,8,233,5,10,0,10,setting=10,`on.workflow_call.secrets.<secret_id>` / `.required`: 시크릿 선언만 (값 없음)
+22,CI/CD,`.gitlab-ci.yml`,1,237,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`variables.<VAR>` (전역/잡 레벨): 임의 토큰/패스워드 (평문 가능)
+22,CI/CD,`.gitlab-ci.yml`,2,238,5,5,5,0,gold:TOKEN=5,"`variables.DOCKER_AUTH_CONFIG`: 레지스트리 인증 Docker config.json 형식 JSON (`{""auths"":{""<registry>"":{""auth"":""<base64 user:pass>""}}}`), CI/CD variable 또는 러너 환경변수로 지정 (평문 가능)"
+22,CI/CD,`.gitlab-ci.yml`,3,240,5,5,5,0,gold:PASSWORD=5,"`image` / `services[]`: `name`, `alias`, `entrypoint`, `command`, `variables`만 확인됨. 전용 auth key는 확인 못 함 (services[].variables 로 서비스 패스워드 평문 가능)"
+22,CI/CD,`.gitlab-ci.yml`,4,241,5,5,0,5,reference=5,`secrets.<NAME>.vault`: Vault 경로 참조 (참조 방식)
+22,CI/CD,`.gitlab-ci.yml`,5,242,5,5,0,5,reference=5,`secrets.<NAME>.gcp_secret_manager`: GCP Secret Manager 참조 (참조 방식)
+22,CI/CD,`.gitlab-ci.yml`,6,243,5,10,0,10,identifier=5 reference=5,`secrets.<NAME>.azure_key_vault`: Azure Key Vault 참조 (참조 방식)
+22,CI/CD,`.gitlab-ci.yml`,7,244,5,5,0,5,reference=5,`secrets.<NAME>.gitlab_secrets_manager`: GitLab Secrets Manager 참조 (참조 방식)
+22,CI/CD,`.gitlab-ci.yml`,8,245,5,5,0,5,reference=5,`secrets.<NAME>.token`: 시크릿 제공자 인증용 ID token 변수 참조 (참조 방식)
+22,CI/CD,`.gitlab-ci.yml`,9,246,5,5,0,5,setting=5,`secrets.<NAME>.file`: 파일 타입 여부 (값 없음)
+22,CI/CD,`.gitlab-ci.yml`,10,247,5,5,0,5,setting=5,`id_tokens.<NAME>.aud`: OIDC JWT 발급 설정 (비밀값 아님)
+23,CI/CD,`Jenkinsfile`,1,251,5,10,0,10,reference=10,"`environment.<VAR> = credentials('<id>')`: secret text / username-password / secret file 참조 (참조 방식, username-password는 `_USR`, `_PSW` 변수 생성)"
+23,CI/CD,`Jenkinsfile`,2,252,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`environment.<VAR> = '<literal>'`: 평문 하드코딩 가능
+23,CI/CD,`Jenkinsfile`,3,253,5,10,0,10,reference=10,"`withCredentials([...])`: 바인딩 `string(credentialsId, variable)`, `usernamePassword(...)`, `file(...)`, `sshUserPrivateKey(credentialsId, keyFileVariable, passphraseVariable, usernameVariable)`, `certificate(credentialsId, aliasVariable, keystoreVariable, passwordVariable)` (참조 방식, ID만 기재)"
+23,CI/CD,`Jenkinsfile`,4,255,5,10,0,10,reference=10,"참고: `usernamePassword(credentialsId, usernameVariable, passwordVariable)`, `file(credentialsId, variable)`, `string(credentialsId, variable)` (참조 방식, ID만 기재)"
+24,CI/CD,Jenkins `credentials.xml`,1,259,5,15,2,13,encrypted=3 gold:PASSWORD=2 identifier=5 reference=5,"`UsernamePasswordCredentialsImpl`: `username`, `password` (Secret, 암호화 저장)"
+24,CI/CD,Jenkins `credentials.xml`,2,260,5,10,2,8,encrypted=3 gold:TOKEN=2 reference=5,`StringCredentialsImpl`: `secret` (Secret)
+24,CI/CD,Jenkins `credentials.xml`,3,261,5,15,0,15,encrypted=5 reference=5 setting=5,"`FileCredentialsImpl`: `fileName` (파일명, 비밀 아님), `secretBytes` (SecretBytes, 파일 내용 암호화 저장)"
+24,CI/CD,Jenkins `credentials.xml`,4,263,5,20,4,16,encrypted=6 gold:PASSWORD=2 gold:PRIVATE_KEY=2 identifier=5 reference=5,"`BasicSSHUserPrivateKey`: `username`, `passphrase` (Secret), `privateKeySource` > `DirectEntryPrivateKeySource` > `privateKey` (Secret)"
+24,CI/CD,Jenkins `credentials.xml`,5,264,5,15,4,11,encrypted=6 gold:PASSWORD=2 gold:PRIVATE_KEY=2 reference=5,"`CertificateCredentialsImpl`: `password` (Secret), `keyStoreSource` (키스토어 내용)"
+24,CI/CD,Jenkins `credentials.xml`,6,266,5,10,2,8,encrypted=3 gold:TOKEN=2 reference=5,"`GitLabApiTokenImpl`(gitlab-plugin): `apiToken` (Secret, 암호화 저장). 참고로 `apiToken`은 credentials/plain-credentials/ssh-credentials 코어 클래스가 아니라 gitlab-plugin 클래스 필드"
+24,CI/CD,Jenkins `credentials.xml`,7,268,5,10,2,8,encrypted=3 gold:PASSWORD=2 reference=5,참고: 실제 XML에서는 Secret 값이 `{base64}` 형태 암호화 문자열로 저장됨. 페이로드 첫 바이트가 버전(1)이라 보통 `{AQAAABAA...}`로 시작 (평문 레거시 값은 `{...}` 없이 올 수도 있음)
+25,CI/CD,`.circleci/config.yml`,1,272,5,5,5,0,gold:SECRET=5,`jobs.<name>.environment.<VAR>` / `executors.<name>.environment.<VAR>`: 임의 시크릿 (평문 가능)
+25,CI/CD,`.circleci/config.yml`,2,273,5,10,10,0,gold:PASSWORD=10,`jobs.<name>.docker[].environment.<VAR>`: 컨테이너 환경변수 (평문 가능)
+25,CI/CD,`.circleci/config.yml`,3,274,5,10,4,6,gold:PASSWORD=2 gold:TOKEN=2 identifier=5 reference=1,"`jobs.<name>.docker[].auth.username` / `.password`: 레지스트리 계정/패스워드 (평문 가능, 보통 `$DOCKERHUB_PASSWORD` 참조)"
+25,CI/CD,`.circleci/config.yml`,4,275,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,"`jobs.<name>.docker[].aws_auth.aws_access_key_id` / `.aws_secret_access_key`: ECR 인증 (평문 literal 가능, 문서에 명시)"
+25,CI/CD,`.circleci/config.yml`,5,276,5,5,0,5,identifier=5,`jobs.<name>.docker[].aws_auth.oidc_role_arn`: OIDC 롤 ARN (비밀값 아님)
+25,CI/CD,`.circleci/config.yml`,6,277,5,15,0,15,identifier=15,"`jobs.<name>.docker[].gcp_auth.oidc_service_account` / `.workload_identity_pool` / `.workload_identity_provider`: GCP Artifact Registry OIDC 인증 (비밀값 아님, 식별자)"
+26,CI/CD,`.travis.yml`,1,282,5,8,8,0,gold:PASSWORD=2 gold:SECRET=3 gold:TOKEN=3,`env.global[]` / `env[]` / `env.jobs[]`: 평문 `NAME=value` 가능 (예: CAMPFIRE_TOKEN)
+26,CI/CD,`.travis.yml`,2,283,5,5,0,5,encrypted=5,"`env.global[].secure` / `env[].secure` / `env.jobs[].secure`: 암호화된 변수 (암호문, 참조 방식에 가까움)"
+26,CI/CD,`.travis.yml`,3,284,5,5,5,0,gold:TOKEN=5,`notifications.<service>.rooms` (campfire): `subdomain:api_token@room_id` 형태 토큰 포함 (평문/`secure` 가능)
+26,CI/CD,`.travis.yml`,4,285,5,5,5,0,gold:TOKEN=5,"`deploy.token` (alias `api_key`): GitHub OAuth 토큰 (releases provider, 평문/`secure` 가능)"
+26,CI/CD,`.travis.yml`,5,286,5,5,5,0,gold:PASSWORD=5,"`deploy.password`: GitHub 패스워드 (releases provider, 평문/`secure` 가능)"
+26,CI/CD,`.travis.yml`,6,287,5,5,0,5,identifier=5,`deploy.username` (alias `user`): 계정명
+26,CI/CD,`.travis.yml`,7,288,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=10,"`deploy.access_key_id` / `deploy.secret_access_key` (s3 provider, 평문/`secure` 가능), `deploy.api_key` (heroku provider, 평문/`secure` 가능)"
+27,CI/CD,`bitbucket-pipelines.yml`,1,293,5,10,3,7,gold:PASSWORD=3 identifier=5 reference=2,"`image.username` / `image.password`: 프라이빗 레지스트리 계정 (평문 가능, 문서는 `$VAR` 권장), step 및 `definitions.services.<name>.image`에서도 동일"
+27,CI/CD,`bitbucket-pipelines.yml`,2,294,5,10,6,4,gold:ACCESS_KEY=3 gold:SECRET=3 reference=4,`image.aws.access-key` / `image.aws.secret-key`: ECR 인증 (평문 가능/변수 참조)
+27,CI/CD,`bitbucket-pipelines.yml`,3,295,5,5,0,5,identifier=5,`image.aws.oidc-role`: OIDC 롤 ARN (비밀값 아님)
+27,CI/CD,`bitbucket-pipelines.yml`,4,296,5,5,5,0,gold:PASSWORD=5,`definitions.services.<name>.variables.<VAR>` (예: DB 패스워드): 서비스 컨테이너 환경변수 (평문 가능)
+27,CI/CD,`bitbucket-pipelines.yml`,5,298,5,10,0,10,setting=10,"최상위/step 레벨 `variables`는 스키마에 없음. custom pipeline의 `variables[]`는 `name`, `default`, `allowed-values`, `description`만 가능 (기본값 용도, 비밀값 key 아님)"
+27,CI/CD,`bitbucket-pipelines.yml`,6,299,5,8,8,0,gold:ACCESS_KEY=3 gold:SECRET=5,"`definitions.services.<name>.image` / step `image`의 `username`, `password`, `aws.access-key`, `aws.secret-key`는 위에서 다룸. 추가로 `runtime.self-hosted.storage.aws.access-key` / `.secret-key`, `runtime.self-hosted.storage.gcp.key-file` (base64 키 파일 내용): self-hosted 러너 스토리지 인증 (평문 가능)"
+28,CI/CD,`azure-pipelines.yml`,1,304,5,5,5,0,gold:SECRET=5,`variables.<VAR>` (mapping): 평문 값 (평문 하드코딩 가능)
+28,CI/CD,`azure-pipelines.yml`,2,305,5,5,5,0,gold:PASSWORD=5,"`variables[].name` + `variables[].value`: 평문 값 (평문 가능), `readonly`는 보안 옵션"
+28,CI/CD,`azure-pipelines.yml`,3,306,5,5,0,5,reference=5,"`variables[].group`: variable group 참조 (참조 방식, 시크릿은 UI/Key Vault에 저장)"
+28,CI/CD,`azure-pipelines.yml`,4,307,5,5,2,3,gold:SECRET=1 gold:TOKEN=1 reference=3,"`steps[].env.<VAR>` (script/bash/powershell): 시크릿 변수를 `$(SecretVar)`로 매핑 (참조 방식, 평문도 가능)"
+28,CI/CD,`azure-pipelines.yml`,5,308,5,10,0,10,reference=5 setting=5,"시크릿 변수는 UI/variable group/Key Vault 사용 권장 (문서 명시), 자동으로 env에 안 들어감"
+28,CI/CD,`azure-pipelines.yml`,6,310,5,15,15,0,gold:PASSWORD=15,"task별 `inputs` 중 비밀 성격 key (평문 가능): `FtpUpload@2` `password`, `SqlAzureDacpacDeployment@1` `SqlPassword`, `DecryptFile@1` `passphrase`, `AzureRmWebAppDeployment@4` `PublishProfilePassword`, `XamariniOS@1` `signingP12Password`, `ServiceFabricDeploy@1` `registryPassword`"
+29,CI/CD,`buildspec.yml`,1,314,5,5,5,0,gold:SECRET=5,"`env.variables.<KEY>`: 평문 환경변수 (평문 하드코딩 가능, 문서가 민감값 사용 비권장)"
+29,CI/CD,`buildspec.yml`,2,315,5,5,0,5,reference=5,`env.parameter-store.<KEY>`: SSM Parameter Store 파라미터 이름 (참조 방식)
+29,CI/CD,`buildspec.yml`,3,316,5,5,0,5,reference=5,`env.secrets-manager.<KEY>`: `secret-id:json-key:version-stage:version-id` (참조 방식)
+29,CI/CD,`buildspec.yml`,4,317,5,5,0,5,setting=5,`env.git-credential-helper`: yes/no (값 없음)
+30,CI/CD,`cloudbuild.yaml`,1,321,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`steps[].env[]` / `options.env[]`: `KEY=value` 평문 (평문 가능)
+30,CI/CD,`cloudbuild.yaml`,2,322,5,5,0,5,reference=5,`steps[].secretEnv[]` / `options.secretEnv`: 시크릿 변수명 참조 (참조 방식)
+30,CI/CD,`cloudbuild.yaml`,3,323,5,10,0,10,reference=10,`availableSecrets.secretManager[].versionName` / `.env`: Secret Manager 버전 경로 참조 (참조 방식)
+30,CI/CD,`cloudbuild.yaml`,4,324,5,10,0,10,encrypted=5 reference=5,"`availableSecrets.inline[].kmsKeyName` / `.envMap`: KMS 키 경로 + base64 암호문 (envMap 값은 암호화된 값, 평문 아님)"
+30,CI/CD,`cloudbuild.yaml`,5,325,5,5,0,5,encrypted=5,`secrets[].kmsKeyName` / `.secretEnv`: 구형 KMS 암호화 시크릿 (암호문 포함)
+30,CI/CD,`cloudbuild.yaml`,6,326,5,5,5,0,gold:TOKEN=5,`substitutions.<_VAR>`: 평문 값 (평문 가능)
+31,CI/CD,`.drone.yml`,1,330,5,10,5,5,gold:PASSWORD=5 reference=5,`steps[].environment.<VAR>`: 평문 값 또는 `from_secret: <name>` (평문/참조 둘 다 가능)
+31,CI/CD,`.drone.yml`,2,331,5,5,0,5,reference=5,`steps[].environment.<VAR>.from_secret`: 시크릿 이름 참조 (참조 방식)
+31,CI/CD,`.drone.yml`,3,332,5,5,0,5,reference=5,"`image_pull_secrets[]`: Docker config.json 형식 시크릿 이름 참조 (참조 방식, config.json 내 `auths.<registry>.auth`는 base64 자격증명)"
+31,CI/CD,`.drone.yml`,4,333,5,10,0,10,encrypted=5 reference=5,"`kind: secret` 문서의 `data`: 암호화 문자열 (`drone encrypt` 결과), `name`"
+31,CI/CD,`.drone.yml`,5,334,5,10,5,5,gold:PASSWORD=3 gold:TOKEN=2 reference=5,`steps[].settings.<key>`: 플러그인별 임의 key의 map. 값은 평문 또는 `from_secret: <name>` (평문/참조 둘 다 가능)
+31,CI/CD,`.drone.yml`,6,336,5,10,0,10,reference=10,`kind: secret`의 `get.path` / `get.name`: 외부 시크릿 조회 경로/이름 (참조 방식)
+32,클라우드 CLI 자격증명,`~/.aws/credentials`,1,343,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`aws_access_key_id`: 액세스 키 ID (AKIA/ASIA 접두 20자 영숫자)
+32,클라우드 CLI 자격증명,`~/.aws/credentials`,2,344,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`aws_secret_access_key`: 시크릿 액세스 키 (40자 base64 유사)
+32,클라우드 CLI 자격증명,`~/.aws/credentials`,3,345,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,`aws_session_token`: STS 임시 세션 토큰 (긴 base64 문자열)
+32,클라우드 CLI 자격증명,`~/.aws/credentials`,4,346,5,25,25,0,gold:ACCESS_KEY=10 gold:SECRET=10 gold:TOKEN=5,"참고: 위 3개만 ""secret"" 설정으로 credentials 파일 저장 대상. 프로필은 `[이름]` 섹션"
+33,클라우드 CLI 자격증명,`~/.aws/config`,1,350,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,`aws_access_key_id` / `aws_secret_access_key` / `aws_session_token`: config에도 넣을 수 있음(권장은 credentials). 같은 프로필이면 credentials 값이 우선
+33,클라우드 CLI 자격증명,`~/.aws/config`,2,351,5,5,2,3,code=3 gold:SECRET=2,"`credential_process`: 자격증명을 출력하는 외부 명령 문자열(명령줄에 비밀값이 박힐 수 있음). 명령은 stdout에 JSON을 출력: `Version`(정수 1, 필수), `AccessKeyId`, `SecretAccessKey`(비밀), `SessionToken`(비밀, 선택), `Expiration`(ISO8601, 선택), `AccountId`(선택)"
+33,클라우드 CLI 자격증명,`~/.aws/config`,3,353,5,30,0,30,identifier=5 setting=25,"`sso_session`, `sso_account_id`, `sso_role_name`, `sso_region`, `sso_start_url`, `sso_registration_scopes`: 비밀값 아님(식별자/URL). 토큰은 config가 아니라 `~/.aws/sso/cache/<sha1>.json`에 저장(파일명은 sso_session 이름, 없으면 start URL의 SHA-1 hex). 캐시 JSON에 `accessToken`(비밀), `expiresAt` 등"
+33,클라우드 CLI 자격증명,`~/.aws/config`,4,355,5,5,0,5,reference=5,`web_identity_token_file`: 웹 아이덴티티 토큰 파일 경로(값 자체는 경로)
+33,클라우드 CLI 자격증명,`~/.aws/config`,5,356,5,25,0,25,identifier=15 setting=10,"`role_arn`, `source_profile`, `external_id`, `mfa_serial`, `credential_source`: 민감 메타데이터(비밀값 아님, external_id는 준비밀)"
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,1,360,5,25,5,20,gold:PRIVATE_KEY=5 identifier=10 setting=10,`type`: 고정값 `service_account` (비밀 아님)
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,2,361,5,25,5,20,gold:PRIVATE_KEY=5 identifier=15 setting=5,`project_id`: 프로젝트 ID (비밀 아님)
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,3,362,5,20,5,15,gold:PRIVATE_KEY=5 identifier=10 setting=5,"`private_key_id`: 키 ID (식별자, 단독으로는 비밀 아님)"
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,4,363,5,20,5,15,gold:PRIVATE_KEY=5 identifier=10 setting=5,"`private_key`: RSA 개인키 (`-----BEGIN PRIVATE KEY-----` PEM, `\n` 이스케이프) 핵심 비밀값"
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,5,364,5,25,5,20,gold:PRIVATE_KEY=5 identifier=15 setting=5,`client_email`: 서비스 계정 이메일 (비밀 아님)
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,6,365,5,20,5,15,gold:PRIVATE_KEY=5 identifier=10 setting=5,`client_id`: 숫자 ID (비밀 아님)
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,7,366,5,35,5,30,gold:PRIVATE_KEY=5 identifier=10 setting=20,"`auth_uri`, `token_uri`, `auth_provider_x509_cert_url`, `client_x509_cert_url`: URL (비밀 아님)"
+34,클라우드 CLI 자격증명,GCP 서비스 계정 키 JSON,8,367,5,25,5,20,gold:PRIVATE_KEY=5 identifier=10 setting=10,`universe_domain`: 선택. 기본값 `googleapis.com`. 비밀 아님
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,1,373,5,15,10,5,gold:SECRET=5 gold:TOKEN=5 setting=5,(authorized_user) `type`: 고정값 `authorized_user`
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,2,374,5,15,10,5,gold:SECRET=5 gold:TOKEN=5 identifier=5,(authorized_user) `client_id`: OAuth 클라이언트 ID (`*.apps.googleusercontent.com`)
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,3,375,5,10,10,0,gold:SECRET=5 gold:TOKEN=5,(authorized_user) `client_secret`: OAuth 클라이언트 시크릿 (`GOCSPX-` 형태 예시는 rclone 문서 기준)
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,4,376,5,10,10,0,gold:SECRET=5 gold:TOKEN=5,(authorized_user) `refresh_token`: OAuth 리프레시 토큰 (핵심 비밀값)
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,5,377,5,15,10,5,gold:SECRET=5 gold:TOKEN=5 identifier=5,(authorized_user) `quota_project_id`: 프로젝트 ID (비밀 아님)
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,6,378,5,35,20,15,gold:SECRET=5 gold:TOKEN=15 identifier=5 setting=10,"(authorized_user) `account`(선택, 기본 빈 문자열), `universe_domain`(선택, 없으면 기본값): 비밀 아님. 또한 `rapt_token`(재인증 토큰, 비밀 취급), `token`, `expiry`, `scopes`, `trust_boundary`도 파싱됨"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,7,380,5,30,0,30,identifier=5 setting=25,"(external_account) `type`=`external_account`, `audience`, `subject_token_type`, `token_url`, `service_account_impersonation_url`, `service_account_impersonation.token_lifetime_seconds`: 비밀 아님"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,8,381,5,5,0,5,reference=5,(external_account) `credential_source.file`: 토큰 파일 경로
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,9,382,5,20,5,15,gold:TOKEN=5 setting=15,"(external_account) `credential_source.url`, `credential_source.headers`, `credential_source.format.type`, `credential_source.format.subject_token_field_name`: 헤더에 인증값이 들어갈 수 있음"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,10,383,5,15,0,15,code=5 reference=5 setting=5,"(external_account) `credential_source.executable.command`, `.timeout_millis`, `.output_file`: 명령 경로, 캐시 파일 경로"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,11,384,5,20,0,20,setting=20,"(external_account) `credential_source.environment_id`, `region_url`, `regional_cred_verification_url`, `imdsv2_session_token_url`: AWS 소스용, 비밀 아님"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,12,385,5,15,5,10,gold:SECRET=5 identifier=10,"(external_account) `client_id`, `client_secret`: 선택. STS 토큰 교환 시 클라이언트 인증(Basic auth)용, `client_secret`은 비밀. `workforce_pool_user_project`: 워크포스 풀 사용자용 청구 프로젝트 ID, 비밀 아님. 그 외 `token_info_url`, `quota_project_id`, `universe_domain`, `trust_boundary`도 파싱됨"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,13,387,5,20,15,5,gold:SECRET=5 gold:TOKEN=10 identifier=5,"`external_account_authorized_user`: `audience`, `refresh_token`(비밀), `token_url`, `token_info_url`, `client_id`, `client_secret`(비밀), `token`(비밀, 선택), `expiry`, `revoke_url`, `quota_project_id`, `scopes`, `universe_domain`, `trust_boundary`"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,14,388,5,15,10,5,gold:SECRET=5 gold:TOKEN=5 setting=5,"`impersonated_service_account`: `source_credentials`(중첩 객체, `type`이 `authorized_user`/`service_account`/`external_account_authorized_user`이면 해당 타입의 필드를 그대로 포함하므로 refresh_token/private_key 등 비밀이 중첩됨), `service_account_impersonation_url`(필수, `.../serviceAccounts/<대상>:generateAccessToken`), `delegates`, `quota_project_id`, `scopes`, `trust_boundary`"
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,15,389,5,25,5,20,gold:PRIVATE_KEY=5 identifier=10 setting=10,`service_account`: 서비스 계정 키 JSON과 동일 필드(`private_key` 등)
+35,클라우드 CLI 자격증명,`application_default_credentials.json`,16,390,5,20,5,15,gold:PRIVATE_KEY=5 identifier=5 reference=5 setting=5,"`gdch_service_account`: 이 라이브러리가 허용하는 별도 타입(필드 미조사, 이 연구 범위 밖)"
+36,클라우드 CLI 자격증명,`~/.azure/`,1,396,5,15,10,5,gold:TOKEN=10 identifier=5,"`msal_token_cache.json` (CLI 2.30+): MSAL 캐시. 섹션 `AccessToken`, `RefreshToken`, `IdToken`, `Account`, `AppMetadata`. 비밀값은 각 엔트리의 `secret` (액세스 토큰 JWT, 리프레시 토큰). 엔트리 키 형식 `<home_account_id>-<environment>-accesstoken-<client_id>-<realm>-<target>`"
+36,클라우드 CLI 자격증명,`~/.azure/`,2,397,5,15,3,12,gold:SECRET=2 gold:TOKEN=1 identifier=10 reference=2,"`service_principal_entries.json`: 서비스 주체 목록. 키 `client_id`, `tenant`, `client_secret`(비밀), `certificate`(PEM 파일 경로), `use_cert_sn_issuer`, `client_assertion`(페더레이션 JWT, 비밀). 한 엔트리에 secret/certificate/assertion 중 하나만 존재"
+36,클라우드 CLI 자격증명,`~/.azure/`,3,398,5,20,0,20,identifier=20,"`azureProfile.json`: 구독/사용자 목록(`subscriptions[].id`, `tenantId`, `user.name` 등). 비밀번호/토큰 없음"
+36,클라우드 CLI 자격증명,`~/.azure/`,4,399,5,14,6,8,gold:SECRET=2 gold:TOKEN=4 identifier=7 reference=1,"`accessTokens.json` (CLI 2.30 미만, ADAL, 현재 미생성): 사용자 항목 `accessToken`, `refreshToken`(비밀), `tokenType`, `expiresIn`, `expiresOn`, `resource`, `identityProvider`, `userId`, `isMRRT`, `_clientId`, `_authority`. 서비스 주체 항목: `servicePrincipalId`, `servicePrincipalTenant`, 그리고 비밀번호 인증이면 `accessToken` 필드에 클라이언트 시크릿 평문 저장(비밀), 인증서 인증이면 `certificateFile`(경로), `thumbprint`, 선택 `useCertSNIssuerAuth`"
+36,클라우드 CLI 자격증명,`~/.azure/`,5,401,5,5,0,5,setting=5,`msal_http_cache.bin`: MSAL HTTP 캐시(테넌트/인스턴스 디스커버리 응답 등). pickle 형식 바이너리. MSAL 문서상 토큰과 PII를 포함하지 않으므로 비밀 아님
+36,클라우드 CLI 자격증명,`~/.azure/`,6,403,5,10,5,5,gold:SECRET=3 gold:TOKEN=2 setting=5,"`config` (INI): 대부분 비밀 아님. `[storage]` 섹션의 `key`(스토리지 계정 키, 비밀), `sas_token`(비밀), `connection_string`(AccountKey 포함 시 비밀)에 비밀을 저장할 수 있음. 그 외 `account`, `account_url`, `service_endpoint`, `auth_mode`는 비밀 아님"
+37,클라우드 CLI 자격증명,`~/.oci/config`,1,408,5,25,0,25,identifier=15 reference=5 setting=5,`user`: 사용자 OCID (비밀 아님)
+37,클라우드 CLI 자격증명,`~/.oci/config`,2,409,5,25,0,25,identifier=15 reference=5 setting=5,`fingerprint`: 공개키 지문 (비밀 아님)
+37,클라우드 CLI 자격증명,`~/.oci/config`,3,410,5,25,0,25,identifier=15 reference=5 setting=5,"`key_file`: 개인키 PEM 파일 경로 (경로, 키 자체는 별도 파일)"
+37,클라우드 CLI 자격증명,`~/.oci/config`,4,411,5,30,5,25,gold:PASSWORD=5 identifier=15 reference=5 setting=5,"`pass_phrase`: 개인키 암호문구 (비밀, 문서상 deprecated)"
+37,클라우드 CLI 자격증명,`~/.oci/config`,5,412,5,25,0,25,identifier=15 reference=5 setting=5,`tenancy`: 테넌시 OCID (비밀 아님)
+37,클라우드 CLI 자격증명,`~/.oci/config`,6,413,5,25,0,25,identifier=15 reference=5 setting=5,`region`: 리전 (비밀 아님)
+37,클라우드 CLI 자격증명,`~/.oci/config`,7,414,5,30,0,30,identifier=15 reference=10 setting=5,`security_token_file`: 세션 토큰 파일 경로 (토큰 자체는 해당 파일)
+38,클라우드 CLI 자격증명,`~/.s3cfg`,1,418,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`access_key`: AWS/S3 액세스 키 ID
+38,클라우드 CLI 자격증명,`~/.s3cfg`,2,419,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`secret_key`: 시크릿 키 (비밀)
+38,클라우드 CLI 자격증명,`~/.s3cfg`,3,420,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,`access_token`: 세션 토큰 (비밀)
+38,클라우드 CLI 자격증명,`~/.s3cfg`,4,421,5,5,5,0,gold:PASSWORD=5,`gpg_passphrase`: `--encrypt`용 GPG 암호문구 (비밀)
+38,클라우드 CLI 자격증명,`~/.s3cfg`,5,422,5,10,0,10,reference=10,참고: 값이 `$VAR`로 시작하면 환경변수 참조. 소스는 위 3개를 디버그 로그에서 마스킹
+39,클라우드 CLI 자격증명,`~/.boto`,1,426,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`Credentials.aws_access_key_id`: AWS 액세스 키 ID
+39,클라우드 CLI 자격증명,`~/.boto`,2,427,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`Credentials.aws_secret_access_key`: AWS 시크릿 키 (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,3,428,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,`Credentials.aws_security_token`: 세션 토큰 (boto2 문서의 프로필 예시) (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,4,429,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`Credentials.gs_access_key_id`: GCS HMAC 액세스 ID
+39,클라우드 CLI 자격증명,`~/.boto`,5,430,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`Credentials.gs_secret_access_key`: GCS HMAC 시크릿 (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,6,431,5,5,5,0,gold:TOKEN=5,`Credentials.gs_oauth2_refresh_token`: OAuth2 리프레시 토큰 (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,7,432,5,10,0,10,identifier=5 reference=5,"`Credentials.gs_service_key_file`: 서비스 계정 키 파일 경로, `gs_service_client_id`: 서비스 계정 ID"
+39,클라우드 CLI 자격증명,`~/.boto`,8,433,5,5,5,0,gold:PASSWORD=5,`Credentials.gs_service_key_file_password`: 서비스 키 파일(P12) 암호 (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,9,434,5,10,0,10,reference=10,"`Credentials.gs_external_account_file`, `gs_external_account_authorized_user_file`: 외부 계정 JSON 경로"
+39,클라우드 CLI 자격증명,`~/.boto`,10,435,5,5,5,0,gold:PASSWORD=5,`Boto.proxy_pass`: 프록시 비밀번호 (비밀)
+39,클라우드 CLI 자격증명,`~/.boto`,11,436,5,10,5,5,gold:SECRET=5 identifier=5,`OAuth2.client_secret`: OAuth2 클라이언트 시크릿 (비밀)
+40,클라우드 CLI 자격증명,`rclone.conf`,1,440,5,15,15,0,gold:PASSWORD=5 gold:TOKEN=10,공통: `pass` 류 비밀번호는 `rclone obscure`로 난독화(암호화 후 base64)되어 저장됨. 보안 암호화가 아니며 rclone이 복호화 가능. 액세스 토큰 등은 난독화되지 않고 평문 저장
+40,클라우드 CLI 자격증명,`rclone.conf`,2,441,5,15,13,2,gold:ACCESS_KEY=3 gold:SECRET=7 gold:TOKEN=3 hash=2,"(s3) `access_key_id`, `secret_access_key`, `session_token`, `sse_customer_key`, `sse_customer_key_base64`, `sse_customer_key_md5`"
+40,클라우드 CLI 자격증명,`rclone.conf`,3,442,5,10,8,2,gold:PASSWORD=5 gold:PRIVATE_KEY=3 reference=2,"(sftp) `pass` (obscure), `key_pem` (개인키 PEM, `\n` 구분 한 줄), `key_file` (개인키 경로), `key_file_pass` (obscure)"
+40,클라우드 CLI 자격증명,`rclone.conf`,4,443,5,11,7,4,gold:PRIVATE_KEY=1 gold:SECRET=2 gold:TOKEN=4 identifier=2 reference=2,"(drive) `client_secret`, `token` (JSON: access_token, refresh_token, expiry), `service_account_file` (경로), `service_account_credentials` (키 JSON 본문)"
+40,클라우드 CLI 자격증명,`rclone.conf`,5,444,5,5,4,1,code=1 gold:PASSWORD=2 gold:TOKEN=2,"(webdav) `pass` (obscure), `bearer_token`, `bearer_token_command`"
+41,클라우드 CLI 자격증명,`~/.netrc`,1,448,5,10,5,5,gold:PASSWORD=5 setting=5,`machine`: 호스트 이름 (비밀 아님). `default`는 모든 호스트 매칭
+41,클라우드 CLI 자격증명,`~/.netrc`,2,449,5,10,5,5,gold:PASSWORD=5 identifier=5,`login`: 사용자명
+41,클라우드 CLI 자격증명,`~/.netrc`,3,450,5,5,5,0,gold:PASSWORD=2 gold:TOKEN=3,"`password`: 비밀번호/토큰 (비밀, 공백 포함 시 따옴표는 curl 7.84.0+)"
+41,클라우드 CLI 자격증명,`~/.netrc`,4,451,5,10,10,0,gold:PASSWORD=10,"`account`: ftp 표준 보조 비밀번호 토큰. curl은 `account` 키워드를 어휘 분석에서 인식하지만 값은 사용하지 않음(machine, login, password만 사용). curl 문서도 이 셋만 사용한다고 명시"
+41,클라우드 CLI 자격증명,`~/.netrc`,5,453,5,10,5,5,gold:PASSWORD=5 setting=5,"`macdef`: 매크로 정의, curl은 건너뜀 (값 자체는 비밀 아님)"
+42,클라우드 CLI 자격증명,`~/.git-credentials`,1,457,5,10,10,0,gold:PASSWORD=5 gold:TOKEN=5,"형식: 한 줄에 URL 하나, `https://user:pass@example.com` (평문, 주석/빈 줄 불허)"
+42,클라우드 CLI 자격증명,`~/.git-credentials`,2,458,5,10,5,5,gold:TOKEN=5 identifier=5,`user`: 사용자명 / `pass`: 비밀번호 또는 PAT 등 토큰 (비밀)
+42,클라우드 CLI 자격증명,`~/.git-credentials`,3,459,5,5,5,0,gold:TOKEN=5,"파일 위치: `~/.git-credentials`, `$XDG_CONFIG_HOME/git/credentials` (기본 `~/.config/git/credentials`)"
+43,클라우드 CLI 자격증명,`~/.vault-token`,1,463,5,5,5,0,gold:TOKEN=5,"내용: Vault CLI 기본(내부) token helper가 저장한 토큰 단일 값. 쓸 때 개행 없이 그대로 기록(권한 0600), 읽을 때 `strings.TrimSpace`로 앞뒤 공백/개행 제거. 파일 경로는 `<홈>/.vault-token`"
+43,클라우드 CLI 자격증명,`~/.vault-token`,2,465,5,5,5,0,gold:TOKEN=5,"접두사 (Vault 1.10+): 서비스 `hvs.<random>`, 배치 `hvb.<random>`, 복구 `hvr.<random>` (접두사 뒤 24자 이상 랜덤)"
+43,클라우드 CLI 자격증명,`~/.vault-token`,3,466,5,5,5,0,gold:TOKEN=5,"구버전 접두사: `s.<random>`, `b.<random>`, `r.<random>`"
+43,클라우드 CLI 자격증명,`~/.vault-token`,4,467,5,5,5,0,gold:TOKEN=5,예시 형태: `hvs.CvmS4c0DPTvHv5eJgXWMJg9r`. 문서는 토큰 구조가 비공개이며 변경될 수 있다고 명시
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,1,473,5,5,5,0,gold:TOKEN=5,`//<registry-host>/[path/]:_authToken`: 레지스트리 인증 토큰 (문자열 토큰)
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,2,474,5,5,5,0,gold:TOKEN=5,`//<registry-host>/:_auth`: base64 인증 문자열 (base64(user:pass))
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,3,475,5,5,5,0,gold:PASSWORD=5,`//<registry-host>/:_password`: 레지스트리 비밀번호 (base64 인코딩 값)
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,4,476,5,5,0,5,identifier=5,"`//<registry-host>/:username`: 사용자명 (비밀값 아님, 짝으로 등장)"
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,5,477,5,5,0,5,reference=5,`//<registry-host>/:keyfile`: 클라이언트 개인키 파일 경로 (경로)
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,6,478,5,5,0,5,reference=5,"`//<registry-host>/:certfile`: 클라이언트 인증서 파일 경로 (경로, 비밀 아님)"
+44,패키지 레지스트리 / 모니터링,`~/.npmrc`,7,479,5,10,0,10,identifier=5 reference=5,"참고: `_auth/_authToken/username/_password/certfile/keyfile`은 반드시 레지스트리 스코프(`//host/:`)가 붙는다. `email`, `cafile`도 같은 스코프 키(비밀 아님)."
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,1,483,5,5,5,0,gold:TOKEN=5,`npmAuthToken`: 레지스트리 인증 토큰 (문자열)
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,2,484,5,5,5,0,gold:PASSWORD=5,`npmAuthIdent`: 인증 자격증명 (`username:password` 형태)
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,3,485,5,5,5,0,gold:TOKEN=5,"`npmRegistries.<registry-url>.npmAuthToken`: 레지스트리별 인증 토큰 (문자열, SECRET)"
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,4,487,5,5,5,0,gold:PASSWORD=5,"`npmRegistries.<registry-url>.npmAuthIdent`: 레지스트리별 인증 자격증명 (`username:password` 형태, 문자열, SECRET)"
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,5,489,5,5,5,0,gold:TOKEN=5,"`npmScopes.<scope>.npmAuthToken`: 스코프별 인증 토큰 (문자열, SECRET)"
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,6,491,5,5,5,0,gold:PASSWORD=5,"`npmScopes.<scope>.npmAuthIdent`: 스코프별 인증 자격증명 (`username:password` 형태, 문자열, SECRET)"
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,7,493,5,10,5,5,gold:PASSWORD=5 setting=5,"`httpProxy` / `httpsProxy`: 프록시 URL, `user:pass@` 포함 가능 (URL)"
+45,패키지 레지스트리 / 모니터링,`.yarnrc.yml`,8,494,5,5,0,5,reference=5,`httpsKeyFilePath`: 클라이언트 개인키 파일 경로 (경로)
+46,패키지 레지스트리 / 모니터링,`~/.pypirc`,1,498,5,5,5,0,gold:PASSWORD=2 gold:TOKEN=3,`[<index-name>] password`: 업로드 비밀번호 또는 API 토큰 (토큰은 `pypi-` 접두 문자열)
+46,패키지 레지스트리 / 모니터링,`~/.pypirc`,2,499,5,5,0,5,identifier=5,`[<index-name>] username`: 사용자명 (토큰 사용 시 `__token__`)
+46,패키지 레지스트리 / 모니터링,`~/.pypirc`,3,500,5,5,0,5,setting=5,`[<index-name>] repository`: 저장소 URL (비밀 아님)
+47,패키지 레지스트리 / 모니터링,`pip.conf`,1,504,5,5,5,0,gold:PASSWORD=3 gold:TOKEN=2,`global.index-url`: `https://user:pass@host/simple` 형태 URL (토큰을 user로 쓰기도 함)
+47,패키지 레지스트리 / 모니터링,`pip.conf`,2,505,5,5,5,0,gold:PASSWORD=3 gold:TOKEN=2,`global.extra-index-url`: 위와 동일 (URL 내 자격증명)
+47,패키지 레지스트리 / 모니터링,`pip.conf`,3,506,5,5,0,5,reference=5,`global.client-cert`: 클라이언트 인증서+개인키 PEM 경로 (경로)
+47,패키지 레지스트리 / 모니터링,`pip.conf`,4,507,5,5,0,5,reference=5,"`global.cert`: CA 번들 경로 (경로, 비밀 아님)"
+47,패키지 레지스트리 / 모니터링,`pip.conf`,5,508,5,5,5,0,gold:PASSWORD=5,"`global.proxy`: 프록시 URL, `user:pass@` 포함 가능 (URL)"
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,1,512,5,5,3,2,encrypted=2 gold:PASSWORD=2 gold:TOKEN=1,`settings/servers/server/password`: 서버 비밀번호 (평문 또는 `{...}` 암호화 문자열)
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,2,513,5,5,5,0,gold:PASSWORD=5,`settings/servers/server/passphrase`: 개인키 passphrase (문자열)
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,3,514,5,5,0,5,reference=5,`settings/servers/server/privateKey`: 개인키 파일 경로 (경로)
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,4,515,5,5,0,5,identifier=5,`settings/servers/server/username`: 사용자명
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,5,516,5,5,5,0,gold:PASSWORD=5,`settings/proxies/proxy/password`: 프록시 비밀번호 (문자열)
+48,패키지 레지스트리 / 모니터링,`~/.m2/settings.xml`,6,517,5,5,0,5,identifier=5,`settings/proxies/proxy/username`: 프록시 사용자명
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,1,521,5,5,5,0,gold:PASSWORD=5,`signing.password`: 서명 키 비밀번호 (문자열)
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,2,522,5,5,0,5,reference=5,`signing.secretKeyRingFile`: 비밀키링 파일 경로 (경로)
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,3,523,5,5,0,5,identifier=5,"`signing.keyId`: 키 ID (식별자, 비밀 아님)"
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,4,524,5,5,5,0,gold:PASSWORD=5,`signing.gnupg.passphrase`: GnuPG passphrase (문자열)
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,5,525,5,5,5,0,gold:PRIVATE_KEY=5,"`signingKey` (사용자 정의 프로퍼티): ascii-armored 비밀키 전문 (문자열). 공식 예제에서 `findProperty(""signingKey"")`로 읽어 `useInMemoryPgpKeys(signingKey, signingPassword)`에 전달하며, 보통 환경변수 `ORG_GRADLE_PROJECT_signingKey`로 주입"
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,6,526,5,5,5,0,gold:PASSWORD=5,"`signingPassword` (사용자 정의 프로퍼티): in-memory 키의 비밀번호 (문자열, 환경변수 `ORG_GRADLE_PROJECT_signingPassword`)"
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,7,527,5,5,0,5,identifier=5,"`signingKeyId` (사용자 정의 프로퍼티): 서브키 사용 시 키 ID (식별자, 비밀 아님, 환경변수 `ORG_GRADLE_PROJECT_signingKeyId`)"
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,8,529,5,10,10,0,gold:PASSWORD=10,`systemProp.http.proxyPassword` / `systemProp.https.proxyPassword`: 프록시 비밀번호 (문자열)
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,9,530,5,10,0,10,identifier=10,`systemProp.http.proxyUser` / `systemProp.https.proxyUser`: 프록시 사용자명
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,10,531,5,5,5,0,gold:PASSWORD=5,`gradle.wrapperPassword`: wrapper 배포본 다운로드 비밀번호 (문자열)
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,11,532,5,5,0,5,identifier=5,`systemProp.gradle.wrapperUser`: wrapper 사용자명
+49,패키지 레지스트리 / 모니터링,`gradle.properties`,12,533,5,10,10,0,gold:PASSWORD=5 gold:TOKEN=5,참고: 저장소 자격증명은 고정 키가 없고 사용자 정의 프로퍼티(예: `myRepoPassword`)를 쓴다.
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,1,537,5,5,0,5,encrypted=5,`packageSourceCredentials/<source>/add[key=Password]`: 암호화된 비밀번호 (Windows DPAPI 암호화 문자열)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,2,538,5,5,5,0,gold:PASSWORD=3 gold:TOKEN=2,`packageSourceCredentials/<source>/add[key=ClearTextPassword]`: 평문 비밀번호/PAT (문자열)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,3,539,5,5,0,5,identifier=5,`packageSourceCredentials/<source>/add[key=Username]`: 사용자명
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,4,540,5,5,0,5,setting=5,`packageSourceCredentials/<source>/add[key=ValidAuthenticationTypes]`: 인증 방식 목록 (비밀 아님)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,5,541,5,5,0,5,encrypted=5,`apikeys/add[key=<source-url>]`: push용 API 키 (암호화 문자열)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,6,542,5,5,5,0,gold:PASSWORD=5,`config/add[key=http_proxy]`: `http://user:pass@host` 형태 가능 (URL)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,7,543,5,5,0,5,encrypted=5,`config/add[key=http_proxy.password]`: 프록시 비밀번호 (암호화 문자열)
+50,패키지 레지스트리 / 모니터링,`NuGet.config`,8,544,5,10,5,5,encrypted=5 gold:PASSWORD=5,`clientCertificates/fileCert@password` / `@clearTextPassword`: 인증서 비밀번호 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,1,548,5,5,5,0,gold:PASSWORD=3 gold:TOKEN=2,"`http-basic.<host>.username` / `.password`: 사용자명, 비밀번호 또는 토큰 (문자열)"
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,2,549,5,5,5,0,gold:TOKEN=5,`github-oauth.<host>`: GitHub 토큰 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,3,550,5,5,5,0,gold:TOKEN=5,`gitlab-oauth.<host>`: GitLab OAuth 토큰 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,4,551,5,5,5,0,gold:TOKEN=5,`gitlab-token.<host>`: GitLab 개인 액세스 토큰 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,5,552,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`bitbucket-oauth.<host>.consumer-key` / `.consumer-secret`: Bitbucket OAuth 키/시크릿 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,6,553,5,5,5,0,gold:TOKEN=5,`bearer.<host>`: Bearer 토큰 (문자열)
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,7,554,5,10,5,5,gold:TOKEN=5 identifier=5,"`forgejo-token.<host>.username` / `.token`: Forgejo 사용자명, 액세스 토큰 (문자열; 둘 다 required)"
+51,패키지 레지스트리 / 모니터링,Composer `auth.json`,8,556,5,5,5,0,gold:TOKEN=5,`custom-headers.<host>[]`: `API-TOKEN: ...` 형태 헤더 문자열
+52,패키지 레지스트리 / 모니터링,`~/.gem/credentials`,1,560,5,5,5,0,gold:SECRET=5,"`:rubygems_api_key`: RubyGems.org 기본 API 키 (YAML 심볼 키, 문자열). 로드 시 내부적으로 `:rubygems`로 이름이 바뀜"
+52,패키지 레지스트리 / 모니터링,`~/.gem/credentials`,2,562,5,15,15,0,gold:SECRET=15,"`:<name>` 또는 `<host-url>` 호스트별 API 키: 비기본 호스트 키는 `set_api_key(host, key)`가 `normalize_credentials_key(host)` 이름으로 credentials 파일에 저장 (예: `https://gems.example.com: <key>`). `gem push --key NAME`의 NAME은 이 키 이름"
+52,패키지 레지스트리 / 모니터링,`~/.gem/credentials`,3,564,5,5,5,0,gold:SECRET=5,"참고: `GEM_HOST_API_KEY` 환경변수, `--key KEYNAME` 옵션, `~/.gem/credentials` 순으로 해석됨."
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,1,568,5,5,5,0,gold:PASSWORD=5,`basic_auth.password`: 비밀번호 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,2,569,5,5,0,5,reference=5,`basic_auth.password_file`: 비밀번호 파일 경로
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,3,570,5,5,5,0,gold:TOKEN=5,`authorization.credentials`: Authorization 헤더 토큰 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,4,571,5,5,0,5,reference=5,`authorization.credentials_file`: 토큰 파일 경로
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,5,572,5,5,5,0,gold:SECRET=5,`oauth2.client_secret`: OAuth2 클라이언트 시크릿 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,6,573,5,5,0,5,reference=5,`oauth2.client_secret_file`: 시크릿 파일 경로
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,7,574,5,5,5,0,gold:PRIVATE_KEY=5,`oauth2.client_certificate_key`: JWT 서명용 비밀키 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,8,575,5,5,0,5,reference=5,`oauth2.client_certificate_key_file`: 위 키 파일 경로
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,9,576,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,`oauth2.endpoint_params.password`: password grant용 비밀번호 (예시 문서에 등장)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,10,577,5,10,5,5,gold:PRIVATE_KEY=5 public_key=5,`tls_config.key`: TLS 개인키 (PEM 문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,11,578,5,5,0,5,reference=5,`tls_config.key_file`: TLS 개인키 파일 경로
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,12,579,5,5,5,0,gold:TOKEN=5,`proxy_connect_header.<name>`: 프록시 CONNECT 헤더 값 (secret 타입)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,13,580,5,5,3,2,gold:TOKEN=3 reference=2,"`bearer_token` / `bearer_token_file`: HTTPClientConfig의 deprecated 필드(`authorization`으로 대체 권장). 소스에 yaml 태그 `bearer_token`(Secret), `bearer_token_file` 존재"
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,14,582,5,5,5,0,gold:PASSWORD=5,`remote_write[].basic_auth` / `authorization` / `oauth2`: 위와 동일 구조
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,15,583,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`remote_write[].sigv4.secret_key`: AWS 시크릿 키 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,16,584,5,11,5,6,gold:PASSWORD=2 gold:SECRET=3 identifier=6,"`remote_write[].azuread.oauth.client_secret` (OAuthConfig: `client_id`, `client_secret`, `tenant_id`), `remote_write[].azuread.certificate.certificate_password`"
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,17,586,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`ec2_sd_configs/lightsail_sd_configs[].secret_key`: AWS 시크릿 키 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,18,587,5,20,5,15,gold:SECRET=5 identifier=15,`azure_sd_configs[].client_secret`: Azure 클라이언트 시크릿 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,19,588,5,7,5,2,gold:PASSWORD=3 gold:SECRET=2 identifier=2,`openstack_sd_configs[].password` / `.application_credential_secret`: 비밀번호/시크릿 (문자열)
+53,패키지 레지스트리 / 모니터링,`prometheus.yml`,20,589,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,`ovhcloud_sd_configs[].application_secret` / `.consumer_key`: OVH 시크릿 (문자열)
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,1,593,5,5,3,2,gold:PASSWORD=3 reference=2,`global.smtp_auth_password` / `smtp_auth_password_file`: SMTP 비밀번호 (문자열/경로)
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,2,594,5,5,3,2,gold:SECRET=3 reference=2,`global.smtp_auth_secret` / `smtp_auth_secret_file`: CRAM-MD5 시크릿
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,3,595,5,5,3,2,gold:SECRET=3 reference=2,`global.slack_api_url` / `slack_api_url_file`: Slack 웹훅 URL
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,4,596,5,5,3,2,gold:TOKEN=3 reference=2,`global.slack_app_token` / `slack_app_token_file`: Slack 앱 토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,5,597,5,5,3,2,gold:SECRET=3 reference=2,`global.victorops_api_key` / `_file`: VictorOps API 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,6,598,5,5,3,2,gold:SECRET=3 reference=2,`global.opsgenie_api_key` / `_file`: Opsgenie API 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,7,599,5,10,3,7,gold:TOKEN=3 identifier=3 reference=4,`global.rocketchat_token` / `rocketchat_token_id` (및 `_file`): Rocket.Chat 토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,8,600,5,5,3,2,gold:SECRET=3 reference=2,`global.wechat_api_secret` / `_file`: WeChat API 시크릿
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,9,601,5,5,3,2,gold:TOKEN=3 reference=2,`global.telegram_bot_token` / `_file`: Telegram 봇 토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,10,602,5,5,3,2,gold:SECRET=3 reference=2,`global.mattermost_webhook_url` / `_file`: Mattermost 웹훅 URL
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,11,603,5,5,4,1,gold:PASSWORD=2 gold:SECRET=2 reference=1,`receivers[].email_configs[].auth_password` / `auth_secret` (및 `_file`): SMTP 자격증명
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,12,604,5,5,4,1,gold:SECRET=2 gold:TOKEN=2 reference=1,`receivers[].slack_configs[].api_url` / `app_token` (및 `_file`): Slack 웹훅 URL/토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,13,605,5,5,4,1,gold:SECRET=4 reference=1,`receivers[].pagerduty_configs[].routing_key` / `service_key` (및 `_file`): PagerDuty 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,14,606,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].opsgenie_configs[].api_key` / `api_key_file`: Opsgenie 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,15,607,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].victorops_configs[].api_key` / `api_key_file`: VictorOps 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,16,608,5,10,6,4,gold:SECRET=3 gold:TOKEN=3 reference=4,`receivers[].pushover_configs[].user_key` / `token` (및 `_file`): Pushover 키/토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,17,609,5,8,3,5,gold:TOKEN=3 identifier=3 reference=2,`receivers[].rocketchat_configs[].token` / `token_id` (및 `_file`)
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,18,610,5,5,3,2,gold:TOKEN=3 reference=2,`receivers[].telegram_configs[].bot_token` / `bot_token_file`: Telegram 토큰
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,19,611,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].wechat_configs[].api_secret`: WeChat 시크릿 (`api_secret_file`로 파일 지정도 가능)
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,20,613,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].discord_configs[].webhook_url` / `_file`: Discord 웹훅 URL
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,21,614,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].mattermost_configs[].webhook_url` / `_file`
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,22,615,5,5,3,2,gold:SECRET=3 reference=2,`receivers[].msteams_configs[].webhook_url` / `msteamsv2_configs[].webhook_url` / `_file`: Teams 웹훅 URL
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,23,616,5,5,2,3,gold:TOKEN=2 reference=1 setting=2,`receivers[].webhook_configs[].url` / `url_file`: 웹훅 URL (토큰 포함 가능)
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,24,617,5,10,10,0,gold:ACCESS_KEY=5 gold:SECRET=5,`receivers[].sns_configs[].sigv4.secret_key`: AWS 시크릿 키
+54,패키지 레지스트리 / 모니터링,`alertmanager.yml`,25,618,5,5,4,1,gold:PASSWORD=1 gold:SECRET=1 gold:TOKEN=2 reference=1,`receivers[].*.http_config.basic_auth.password` / `.authorization.credentials` / `.oauth2.client_secret` (및 `_file`) / `.tls_config.key_file` / `.proxy_connect_header`
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,1,622,5,5,5,0,gold:PASSWORD=5,`[security] admin_password`: 관리자 비밀번호 (문자열)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,2,623,5,5,5,0,gold:SECRET=5,`[security] secret_key`: 서명/암호화 키 (문자열)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,3,624,5,5,5,0,gold:PASSWORD=5,`[database] password`: DB 비밀번호 (문자열)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,4,625,5,5,5,0,gold:PASSWORD=5,`[database] url`: `mysql://user:secret@host/db` 형태 (URL)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,5,626,5,5,0,5,reference=5,`[database] client_key_path`: DB TLS 클라이언트 키 경로
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,6,627,5,5,5,0,gold:PASSWORD=5,`[remote_cache] connstr`: redis 등 연결 문자열 (비밀번호 포함 가능)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,7,628,5,10,5,5,gold:PASSWORD=5 identifier=5,`[smtp] password` / `user`: SMTP 자격증명
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,8,629,5,5,0,5,reference=5,`[smtp] key_file`: TLS 키 경로
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,9,630,5,5,5,0,gold:SECRET=5,`[auth.github|gitlab|google|azuread|okta|generic_oauth|grafananet|grafana_com] client_secret`: OAuth 시크릿 (문자열)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,10,631,5,5,0,5,reference=5,`[auth.*] tls_client_key`: TLS 클라이언트 키 경로
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,11,632,5,5,2,3,gold:SECRET=2 reference=3,`[auth.jwt] key_file` / `key_value` / `jwk_set_bearer_token_file`: JWT 키/경로
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,12,633,5,10,5,5,gold:PASSWORD=5 reference=5,`[server] cert_key` / `cert_pass`: HTTPS 개인키 경로/비밀번호
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,13,634,5,5,5,0,gold:SECRET=5,`[analytics] rudderstack_write_key` / `posthog_token`: 분석 키
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,14,635,5,5,5,0,gold:TOKEN=5,`[snapshots] external_snapshot_token`: 스냅샷 토큰
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,15,636,5,10,10,0,gold:PASSWORD=10,`[unified_alerting] ha_redis_password` / `ha_redis_sentinel_password`: Redis 비밀번호
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,16,637,5,5,5,0,gold:PASSWORD=5,"`[external_image_storage.webdav] password` (같은 섹션의 `url`, `username`, `public_url`과 함께 사용; 기본값 빈 값)"
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,17,639,5,5,5,0,gold:SECRET=5,`[log.frontend] api_key`: Grafana Faro 커스텀 엔드포인트용 API 키 (Sentry 아님)
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,18,641,5,10,5,5,gold:SECRET=5 identifier=5,`[azure] user_identity_client_secret`: Azure 시크릿
+55,패키지 레지스트리 / 모니터링,`grafana.ini`,19,642,5,5,5,0,gold:PASSWORD=5,`ldap.toml bind_password`: LDAP 바인드 비밀번호 (별도 파일 ldap.toml)
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,1,646,5,5,5,0,gold:SECRET=5,`api_key`: Datadog API 키 (32자 hex 문자열)
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,2,647,5,5,5,0,gold:SECRET=5,`app_key`: Application 키 (문자열)
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,3,648,5,10,5,5,gold:PASSWORD=5 setting=5,`proxy.https` / `proxy.http`: `http://<USERNAME>:<PASSWORD>@host:port` 형태 URL
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,4,649,5,15,15,0,gold:SECRET=15,"`apm_config.additional_endpoints`, `process_config.additional_endpoints`: 맵 구조 `{엔드포인트 URL: [API 키, ...]}` (듀얼 쉬핑, 환경변수 `DD_APM_ADDITIONAL_ENDPOINTS`는 JSON 객체). 예: `""https://trace.agent.datadoghq.com"": [apikey2, apikey3]`"
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,5,651,5,10,0,10,code=5 reference=5,"`secret_backend_command`: 비밀 조회 명령 경로 (비밀 아님, 참고)"
+56,패키지 레지스트리 / 모니터링,`datadog.yaml`,6,652,5,5,5,0,gold:SECRET=5,참고: 출처 템플릿은 7.50.x 기준이며 현재 main은 OS/바이너리별로 분리됨.
+57,패키지 레지스트리 / 모니터링,`newrelic.yml`,1,656,5,5,5,0,gold:SECRET=5,`license_key`: 라이선스 키 (40자 문자열)
+57,패키지 레지스트리 / 모니터링,`newrelic.yml`,2,657,5,10,5,5,gold:PASSWORD=5 identifier=5,"`proxy_user` / `proxy_password` (Java 에이전트), `proxy_user` / `proxy_pass` (Ruby 에이전트): 프록시 자격증명"
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,1,661,5,10,5,5,gold:PASSWORD=5 identifier=5,`output.elasticsearch.password` / `username`: 자격증명
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,2,662,5,10,5,5,gold:SECRET=5 identifier=5,`output.elasticsearch.api_key`: `id:api_key` 형태 키
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,3,663,5,5,5,0,gold:PASSWORD=5,`output.elasticsearch.proxy_url`: `user:pass@` 포함 가능 (URL)
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,4,664,5,5,5,0,gold:TOKEN=5,`output.elasticsearch.headers`: 인증 헤더 포함 가능
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,5,665,5,10,5,5,gold:PASSWORD=5 reference=5,"`output.elasticsearch.ssl.key` / `ssl.key_passphrase`: 개인키 경로, passphrase"
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,6,666,5,10,5,5,gold:PASSWORD=5 identifier=5,`cloud.auth`: `elastic:<password>` 형태
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,7,667,5,5,0,5,identifier=5,"`cloud.id`: Cloud ID (엔드포인트 인코딩, 준민감)"
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,8,668,5,10,5,5,gold:PASSWORD=5 reference=5,"`output.logstash.ssl.key` / `ssl.key_passphrase`: 개인키, passphrase"
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,9,669,5,5,5,0,gold:PASSWORD=5,`output.logstash.proxy_url`: `socks5://user:password@host:port`
+58,패키지 레지스트리 / 모니터링,`filebeat.yml`,10,670,5,10,5,5,gold:PASSWORD=5 identifier=5,`output.kafka.username` / `password`: Kafka 자격증명
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),1,674,5,17,13,4,gold:PASSWORD=11 gold:SECRET=2 identifier=4,"`output.elasticsearch`: `user`, `password`, `api_key`, `cloud_auth`, `ssl_keystore_password`, `ssl_truststore_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),2,675,5,14,12,2,gold:PASSWORD=10 gold:SECRET=2 identifier=2,"`input.elasticsearch`: `user`, `password`, `api_key`, `cloud_auth`, `ssl_keystore_password`, `ssl_truststore_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),3,676,5,5,5,0,gold:PASSWORD=5,`input.beats`: `ssl_key_passphrase`
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),4,677,5,9,9,0,gold:PASSWORD=9,"`input.http`: `user`, `password`, `ssl_key_passphrase`, `ssl_keystore_password`, `ssl_truststore_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),5,678,5,7,7,0,gold:PASSWORD=7,"`input.http_poller`: `user`, `password`, `urls`(URL 내 자격증명 가능), `ssl_*_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),6,679,5,5,5,0,gold:PASSWORD=5,`input.tcp`: `ssl_key_passphrase`
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),7,680,5,9,9,0,gold:PASSWORD=9,"`input/output.kafka`: `sasl_jaas_config`, `ssl_key_password`, `ssl_keystore_password`, `ssl_truststore_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),8,681,5,9,7,2,gold:PASSWORD=4 gold:SECRET=3 setting=2,"`output.http`: `url`, `ssl_keystore_password`, `ssl_truststore_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),9,682,5,15,15,0,gold:ACCESS_KEY=5 gold:SECRET=5 gold:TOKEN=5,"`input/output.s3`: `access_key_id`, `secret_access_key`, `session_token`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),10,683,5,5,5,0,gold:PASSWORD=5,"`output.email`: `username`, `password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),11,684,5,5,5,0,gold:SECRET=5,`output.slack`: `url` (웹훅 URL)
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),12,685,5,10,3,7,gold:PASSWORD=3 identifier=5 reference=2,"`input.jdbc`: `jdbc_user`, `jdbc_password`, `jdbc_password_filepath`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),13,686,5,5,5,0,gold:PASSWORD=5,`input/output.redis`: `password`
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),14,687,5,10,10,0,gold:PASSWORD=10,"`input.rabbitmq`: `user`, `password`, `ssl_certificate_password`"
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),15,688,5,5,5,0,gold:SECRET=5,`output.datadog`: `api_key`
+59,패키지 레지스트리 / 모니터링,`logstash.conf` (플러그인 옵션),16,689,5,5,5,0,gold:SECRET=5,`output.pagerduty`: `service_key`
+60,패키지 레지스트리 / 모니터링,`logstash.yml` / keystore (짧게),1,693,5,7,5,2,gold:PASSWORD=3 gold:SECRET=2 identifier=2,`xpack.management.elasticsearch.password` / `api_key`: 중앙 관리 자격증명
+60,패키지 레지스트리 / 모니터링,`logstash.yml` / keystore (짧게),2,694,5,7,5,2,gold:PASSWORD=3 gold:SECRET=2 identifier=2,`xpack.monitoring.elasticsearch.password` / `api_key`: 모니터링 자격증명
+60,패키지 레지스트리 / 모니터링,`logstash.yml` / keystore (짧게),3,695,5,5,5,0,gold:PASSWORD=5,`api.auth.basic.password`: Logstash API 비밀번호
+60,패키지 레지스트리 / 모니터링,`logstash.yml` / keystore (짧게),4,696,5,5,5,0,gold:PASSWORD=5,`api.ssl.keystore.password`: API SSL 키스토어 비밀번호
+60,패키지 레지스트리 / 모니터링,`logstash.yml` / keystore (짧게),5,697,5,10,0,10,reference=10,keystore: `logstash-keystore`로 저장한 값을 `${KEY}`로 참조 (설정 파일에는 참조명만 남음)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),1,703,5,5,5,0,gold:PASSWORD=5,`spring.datasource.password`: DB 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),2,704,5,5,5,0,gold:PASSWORD=5,"`spring.datasource.url`: JDBC URL, 쿼리에 자격증명이 들어갈 수 있음 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),3,705,5,5,5,0,gold:PASSWORD=5,`spring.r2dbc.password`: R2DBC DB 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),4,706,5,5,5,0,gold:PASSWORD=5,`spring.data.redis.password`: Redis 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),5,707,5,5,5,0,gold:PASSWORD=5,"`spring.data.redis.url`: Redis 접속 URL, 자격증명 포함 가능 (URL)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),6,708,5,5,5,0,gold:PASSWORD=5,`spring.data.redis.sentinel.password`: Sentinel 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),7,709,5,5,5,0,gold:PASSWORD=3 gold:SECRET=2,`spring.mail.password`: SMTP 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),8,710,5,5,5,0,gold:PASSWORD=5,`spring.mongodb.uri`: MongoDB 접속 문자열 (URI)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),9,711,5,5,5,0,gold:PASSWORD=5,`spring.mongodb.password`: MongoDB 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),10,712,5,5,5,0,gold:PASSWORD=5,`spring.rabbitmq.password`: RabbitMQ 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),11,713,5,5,5,0,gold:PASSWORD=5,`spring.rabbitmq.ssl.key-store-password`: 키스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),12,714,5,5,5,0,gold:PASSWORD=5,`spring.rabbitmq.ssl.trust-store-password`: 트러스트스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),13,715,5,5,5,0,gold:PASSWORD=5,`spring.amqp.rabbitmq.password`: RabbitMQ 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),14,716,5,5,5,0,gold:PASSWORD=5,`spring.activemq.password`: ActiveMQ 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),15,717,5,5,5,0,gold:PASSWORD=5,`spring.artemis.password`: Artemis 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),16,718,5,5,5,0,gold:PASSWORD=5,`spring.artemis.embedded.cluster-password`: Artemis 클러스터 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),17,719,5,5,5,0,gold:PASSWORD=5,`spring.kafka.ssl.key-password`: Kafka SSL 키 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),18,720,5,5,5,0,gold:PASSWORD=5,`spring.kafka.ssl.key-store-password`: Kafka 키스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),19,721,5,5,5,0,gold:PRIVATE_KEY=5,`spring.kafka.ssl.key-store-key`: Kafka 개인키 PEM 내용 (PEM)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),20,722,5,5,5,0,gold:PASSWORD=5,`spring.kafka.ssl.trust-store-password`: Kafka 트러스트스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),21,723,5,5,5,0,gold:PASSWORD=5,"`spring.kafka.jaas.options.*`: JAAS 옵션 맵, password 등 (key-value)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),22,724,5,10,10,0,gold:PASSWORD=10,`spring.kafka.properties.*`: Kafka 클라이언트 속성 패스스루 맵 (key-value). producer/consumer/admin/streams 하위에도 동일한 `ssl.*` 존재
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),23,725,5,5,5,0,gold:PASSWORD=5,"`spring.kafka.properties.sasl.jaas.config`: Kafka 클라이언트 속성 패스스루(`spring.kafka.properties` 는 `Map<String,String>`). Kafka 표준 key `sasl.jaas.config` 값에 username/password 가 포함될 수 있음 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),24,727,5,5,5,0,gold:PASSWORD=5,`spring.security.user.password`: 기본 사용자 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),25,728,5,5,5,0,gold:SECRET=5,`spring.security.oauth2.client.registration.<id>.client-secret`: OAuth2 클라이언트 시크릿 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),26,729,5,5,5,0,gold:SECRET=5,`spring.security.oauth2.resourceserver.opaquetoken.client-secret`: 토큰 introspection용 시크릿 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),27,730,5,10,5,5,gold:SECRET=5 hash=5,`spring.security.oauth2.authorizationserver.client.<id>.registration.client-secret`: 인가 서버 클라이언트 시크릿 (`{noop}` 등 접두 가능)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),28,731,5,5,5,0,gold:PASSWORD=5,`spring.ssl.bundle.jks.<name>.keystore.password`: JKS/PKCS12 키스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),29,732,5,5,5,0,gold:PASSWORD=5,`spring.ssl.bundle.jks.<name>.truststore.password`: 트러스트스토어 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),30,733,5,5,5,0,gold:PASSWORD=5,`spring.ssl.bundle.jks.<name>.key.password`: 키스토어 안의 키 비밀번호 (문자열). `key.alias` 와 짝
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),31,735,5,5,3,2,gold:PRIVATE_KEY=3 reference=2,"`spring.ssl.bundle.pem.<name>.keystore.private-key`: 개인키 PEM 내용 또는 경로 (PEM, `base64:` 가능)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),32,736,5,10,10,0,gold:PASSWORD=10,`spring.ssl.bundle.pem.<name>.keystore.private-key-password`: 암호화된 개인키 비밀번호 (문자열). 트러스트스토어 쪽 `truststore.private-key-password` 도 같은 Store 클래스라 존재
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),33,738,5,15,15,0,gold:PASSWORD=15,"`server.ssl.key-store-password`, `server.ssl.key-password`, `server.ssl.trust-store-password`: 웹서버 SSL 비밀번호 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),34,739,5,5,3,2,gold:PRIVATE_KEY=3 reference=2,`server.ssl.certificate-private-key`: 개인키 PEM (PEM)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),35,740,5,10,10,0,gold:PASSWORD=10,"`management.server.ssl.key-store-password`, `management.server.ssl.key-password`: 액추에이터 SSL 비밀번호 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),36,741,5,25,25,0,gold:PASSWORD=25,"`spring.cassandra.password`, `spring.couchbase.password`, `spring.elasticsearch.password`, `spring.ldap.password`, `spring.neo4j.authentication.password`: 각 DB 비밀번호 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),37,742,5,10,10,0,gold:PASSWORD=10,"`spring.couchbase.authentication.jks.password`, `spring.couchbase.authentication.pem.private-key-password`: Couchbase 인증서 비밀번호 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),38,743,5,5,5,0,gold:SECRET=5,`spring.elasticsearch.api-key`: Elasticsearch API 키 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),39,744,5,15,15,0,gold:PASSWORD=15,"`spring.flyway.password`, `spring.liquibase.password`, `spring.sql.init.password`: 마이그레이션/초기화 DB 비밀번호 (문자열)"
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),40,745,5,5,5,0,gold:SECRET=5,`spring.liquibase.license-key`: Liquibase 라이선스 키 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),41,746,5,5,5,0,gold:SECRET=5,`spring.sendgrid.api-key`: SendGrid API 키 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),42,747,5,5,5,0,gold:SECRET=5,`spring.devtools.remote.secret`: 원격 devtools 공유 시크릿 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),43,748,5,5,5,0,gold:PASSWORD=5,`spring.h2.console.settings.web-admin-password`: H2 콘솔 관리자 비밀번호 (문자열)
+61,앱 프레임워크,`application.yml` / `application.properties` (Spring Boot),44,749,5,30,30,0,gold:SECRET=10 gold:TOKEN=20,"`management.datadog.metrics.export.api-key`, `management.newrelic.metrics.export.api-key`, `management.dynatrace.metrics.export.api-token`, `management.humio.metrics.export.api-token`, `management.influx.metrics.export.token`, `management.prometheus.metrics.export.pushgateway.token`: 메트릭 백엔드 키/토큰 (문자열)"
+62,앱 프레임워크,`config/database.yml` (Rails),1,753,5,5,3,2,gold:PASSWORD=3 reference=2,"`password`: DB 비밀번호 (문자열, 보통 `<%= ENV[...] %>` ERB)"
+62,앱 프레임워크,`config/database.yml` (Rails),2,754,5,5,5,0,gold:PASSWORD=5,"`url`: DB 접속 URL, 자격증명 포함 가능 (URL)"
+62,앱 프레임워크,`config/database.yml` (Rails),3,755,5,5,0,5,reference=5,"`<name>_DATABASE_URL` 환경변수: 멀티 DB 접속 URL 병합용 (파일 key 아님, 참고)"
+63,앱 프레임워크,`config/master.key` (Rails),1,759,5,6,6,0,gold:SECRET=6,"파일 전체: credentials 복호화 마스터 키 (한 줄 문자열, 16바이트 키의 hex 표기라 32자 소문자 hex, `SecureRandom.hex(16)`). 환경변수 `RAILS_MASTER_KEY` 로도 제공 (환경변수가 파일보다 우선). 쉼표로 여러 키를 이어 붙여 로테이션 가능(각 키 32자)"
+64,앱 프레임워크,`config/credentials.yml.enc` (Rails),1,764,5,5,0,5,encrypted=5,암호화된 파일이라 평문 key 없음. 복호화 시 `secret_key_base`: 세션/서명 쿠키 키 유도용 시크릿 (hex 문자열). 그 외 임의 외부 API 키 저장 가능
+65,앱 프레임워크,`settings.py` (Django),1,768,5,5,5,0,gold:SECRET=5,`SECRET_KEY`: 서명용 시크릿 (임의 문자열)
+65,앱 프레임워크,`settings.py` (Django),2,769,5,10,10,0,gold:SECRET=10,`SECRET_KEY_FALLBACKS`: 로테이션용 이전 SECRET_KEY 목록 (문자열 리스트)
+65,앱 프레임워크,`settings.py` (Django),3,770,5,5,5,0,gold:PASSWORD=5,"`DATABASES[""<alias>""][""PASSWORD""]`: DB 비밀번호 (문자열)"
+65,앱 프레임워크,`settings.py` (Django),4,771,5,5,0,5,identifier=5,"`DATABASES[""<alias>""][""USER""]`: DB 사용자 (비밀 아님, 자격증명 쌍)"
+65,앱 프레임워크,`settings.py` (Django),5,772,5,8,3,5,gold:PASSWORD=3 reference=5,"`DATABASES[""<alias>""][""OPTIONS""]`: 드라이버 옵션 딕셔너리, 드라이버에 따라 비밀 포함 가능 (딕셔너리)"
+65,앱 프레임워크,`settings.py` (Django),6,773,5,5,5,0,gold:PASSWORD=3 gold:SECRET=2,`EMAIL_HOST_PASSWORD`: SMTP 비밀번호 (문자열)
+65,앱 프레임워크,`settings.py` (Django),7,774,5,5,5,0,gold:PASSWORD=5,"`CACHES[""<alias>""][""LOCATION""]`: Redis 백엔드는 `redis://username:password@127.0.0.1:6379` 형태로 URL 에 사용자명/비밀번호를 포함할 수 있음 (URL 문자열)"
+65,앱 프레임워크,`settings.py` (Django),8,775,5,10,5,5,gold:PASSWORD=5 identifier=5,"`CACHES[""<alias>""][""OPTIONS""][""password""]`, `[""OPTIONS""][""username""]`: PyLibMC(memcached) 백엔드 SASL 자격증명 (문자열)"
+65,앱 프레임워크,`settings.py` (Django),9,777,5,5,5,0,gold:PASSWORD=5,"`CACHES[""<alias>""][""OPTIONS""]`: 백엔드 옵션, 비밀 포함 가능 (딕셔너리)"
+66,앱 프레임워크,`wp-config.php`,1,781,5,5,5,0,gold:PASSWORD=5,`DB_PASSWORD`: DB 비밀번호 (문자열)
+66,앱 프레임워크,`wp-config.php`,2,782,5,20,20,0,gold:SECRET=20,"`AUTH_KEY`, `SECURE_AUTH_KEY`, `LOGGED_IN_KEY`, `NONCE_KEY`: 쿠키/nonce 서명 키 (임의 문자열)"
+66,앱 프레임워크,`wp-config.php`,3,783,5,20,20,0,gold:SECRET=20,"`AUTH_SALT`, `SECURE_AUTH_SALT`, `LOGGED_IN_SALT`, `NONCE_SALT`: 솔트 (임의 문자열)"
+66,앱 프레임워크,`wp-config.php`,4,784,5,5,5,0,gold:PASSWORD=5,`FTP_PASS`: FTP/SSH 비밀번호 또는 개인키 패스프레이즈 (문자열)
+66,앱 프레임워크,`wp-config.php`,5,785,5,5,0,5,reference=5,"`FTP_PRIKEY`: SSH 개인키 파일 경로 (경로, 키 자체는 아님)"
+66,앱 프레임워크,`wp-config.php`,6,786,5,10,0,10,identifier=5 reference=5,"`FTP_USER`, `FTP_PUBKEY`: 비밀 아님 (참고)"
+66,앱 프레임워크,`wp-config.php`,7,787,5,10,0,10,identifier=5 setting=5,"`DB_USER`, `DB_HOST`: 비밀 아님, 자격증명 맥락 (참고)"
+67,앱 프레임워크,`appsettings.json` (.NET),1,791,5,5,5,0,gold:SECRET=5,"고정 스키마 없음. 프레임워크가 정한 key는 `Logging`, `AllowedHosts` 등 일부뿐이고 나머지는 앱이 정의"
+67,앱 프레임워크,`appsettings.json` (.NET),2,792,5,5,5,0,gold:PASSWORD=5,"`ConnectionStrings:<name>`: 접속 문자열, Password/Pwd 포함 가능 (문자열). 관례 key `ConnectionStrings:DefaultConnection`"
+67,앱 프레임워크,`appsettings.json` (.NET),3,793,5,10,5,5,gold:PASSWORD=5 reference=5,"`Kestrel:Certificates:Default:Password`, `Kestrel:Certificates:<name>:Password`: Kestrel 기본/명명 인증서 비밀번호 (문자열). 같은 객체의 `Path`(.pfx 또는 .pem/.crt 경로), `KeyPath`(.key 경로), `Subject`/`Store`/`Location`(인증서 저장소 조회)은 비밀 아님"
+67,앱 프레임워크,`appsettings.json` (.NET),4,794,5,10,5,5,gold:PASSWORD=5 reference=5,"`Kestrel:Endpoints:<name>:Certificate:Password`, `Kestrel:Endpoints:<name>:Certificate:KeyPath`: 엔드포인트별 인증서 비밀번호 및 개인키 파일 경로 (문자열/경로)"
+67,앱 프레임워크,`appsettings.json` (.NET),5,795,5,10,5,5,gold:SECRET=5 identifier=5,"`Authentication:Schemes:Bearer:SigningKeys[]:Value`: JWT Bearer 대칭 서명키 (base64 문자열), 같은 항목의 `Issuer` 와 짝. `dotnet user-jwts` 가 user-secrets 에 `Authentication:Schemes:Bearer:SigningKeys` 로 저장"
+67,앱 프레임워크,`appsettings.json` (.NET),6,796,5,15,0,15,setting=15,"`Authentication:Schemes:<scheme>:*`: 스킴별 옵션(`ValidIssuer`, `ValidAudiences` 등, 비밀 아님). `Authentication:DefaultScheme` 은 기본 스킴 이름"
+67,앱 프레임워크,`appsettings.json` (.NET),7,797,5,15,10,5,gold:SECRET=10 identifier=5,"`Authentication:Google:ClientSecret`, `Authentication:Microsoft:ClientSecret`: 소셜 로그인 OAuth 클라이언트 시크릿 (문자열, 문서 관례 key, user-secrets 권장)"
+67,앱 프레임워크,`appsettings.json` (.NET),8,798,5,15,5,10,gold:SECRET=5 identifier=10,"`AzureAd:ClientCredentials[]:ClientSecret` (`SourceType: ""ClientSecret""`): Microsoft.Identity.Web 클라이언트 시크릿 (문자열). 같은 배열에서 인증서/Key Vault 등 다른 SourceType 도 가능"
+67,앱 프레임워크,`appsettings.json` (.NET),9,800,5,10,10,0,gold:SECRET=10,"임의 사용자 정의 key: 앱별 시크릿 (예: API 키), 환경변수 `ConnectionStrings__X` / `CUSTOMCONNSTR_`, `SQLCONNSTR_` 등 접두 변수로도 주입"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",1,804,5,5,5,0,gold:SECRET=5,"`provider.environment.<NAME>`: Lambda 환경변수 맵 (임의 key, 값은 문자열 또는 변수 참조)"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",2,805,5,5,5,0,gold:PASSWORD=5,`functions.<fn>.environment.<NAME>`: 함수별 환경변수 맵 (임의 key)
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",3,806,5,5,5,0,gold:SECRET=5,"`provider.apiGateway.apiKeys[].value`: API Gateway 키 값 (문자열, 문서는 변수 사용 권장)"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",4,807,5,5,3,2,gold:SECRET=3 reference=2,"`provider.alb.authorizers.<name>...clientSecret`: OIDC 클라이언트 시크릿 (문자열, 예시는 `${ssm:...}`)"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",5,808,5,5,5,0,gold:SECRET=5,`licenseKey`: Serverless Framework 라이선스 키 (문자열)
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",6,809,5,5,0,5,reference=5,`${ssm:/path}`: SSM 파라미터 참조 문법 (값이 아니라 참조)
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",7,810,5,5,0,5,reference=5,`${env:NAME}`: 환경변수 참조 문법
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",8,811,5,5,0,5,reference=5,"`functions.<fn>.events[].msk.saslScram512`: MSK Secrets Manager ARN 참조 (참조, 값 아님)"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",9,812,5,5,0,5,reference=5,"`functions.<fn>.events[].kafka.accessConfigurations.saslPlainAuth`, `.saslScram256Auth`, `.saslScram512Auth`, `.clientCertificateTlsAuth`: 자체 관리 Kafka 의 Secrets Manager ARN 참조 (참조, 값 아님). `serverRootCaCertificate` 도 ARN"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",10,813,5,5,0,5,reference=5,"`functions.<fn>.events[].activemq.basicAuthArn`, `functions.<fn>.events[].rabbitmq.basicAuthArn`: Amazon MQ 브로커 Secrets Manager ARN 참조 (참조, 값 아님, 필수 key)"
+68,앱 프레임워크,"`serverless.yml` (Serverless Framework, AWS)",11,815,5,5,0,5,identifier=5,`kmsKeyArn`: 환경변수 암호화용 KMS ARN (비밀 아님)
+69,앱 프레임워크,`app.yaml` (Google App Engine),1,819,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,"`env_variables.<NAME>`: 앱 환경변수 맵 (임의 key, 평문 저장). `GAE` 접두는 예약"
+69,앱 프레임워크,`app.yaml` (Google App Engine),2,820,5,5,5,0,gold:TOKEN=5,`build_env_variables.<NAME>`: 빌드팩 빌드 환경변수 맵 (임의 key)
+69,앱 프레임워크,`app.yaml` (Google App Engine),3,821,5,10,0,10,code=5 setting=5,그 외 고정 key 중 비밀값 전용 필드 없음 (이번 문서 기준)
+70,앱 프레임워크,`netlify.toml`,1,825,5,5,5,0,gold:SECRET=5,`build.environment.<NAME>`: 빌드 환경변수 (임의 key)
+70,앱 프레임워크,`netlify.toml`,2,826,5,10,10,0,gold:SECRET=5 gold:TOKEN=5,`context.<production|deploy-preview|branch-deploy|dev|브랜치명>.environment.<NAME>`: 컨텍스트별 환경변수 (임의 key). 문서는 민감 값은 UI/CLI/API 사용 권장
+70,앱 프레임워크,`netlify.toml`,3,827,5,5,5,0,gold:SECRET=5,`dev.jwtSecret`: Netlify Dev JWT 검증 시크릿 (문자열)
+70,앱 프레임워크,`netlify.toml`,4,828,5,5,0,5,descriptor=5,"`template.environment.<NAME>`: 배포 버튼 템플릿 환경변수, 예시 `SECRET_TOKEN` (임의 key)"
+70,앱 프레임워크,`netlify.toml`,5,829,5,5,0,5,reference=5,"`redirects[].signed`: 서명용 환경변수 이름 (값 아님, 참조)"
+70,앱 프레임워크,`netlify.toml`,6,830,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,"`redirects[].headers.<name>`, `headers.values.Basic-Auth`: 문서 예시에 `X-Api-Key`, `Basic-Auth = ""user:pass""` 형태 비밀 포함 가능 (문자열)"
+70,앱 프레임워크,`netlify.toml`,7,831,5,5,0,5,reference=5,`dev.https.keyFile`: 개인키 파일 경로 (경로)
+71,앱 프레임워크,`vercel.json`,1,835,5,5,3,2,gold:SECRET=3 reference=2,"`env.<NAME>`: 배포 환경변수 맵 (레거시, 공식 스키마에서 `deprecated: true`). 값은 `@secret-name` 참조 형식 가능"
+71,앱 프레임워크,`vercel.json`,2,836,5,5,3,2,gold:TOKEN=3 reference=2,"`build.env.<NAME>`: 빌드 환경변수 맵 (레거시, 스키마에서 `deprecated: true`)"
+71,앱 프레임워크,`vercel.json`,3,837,5,10,0,10,setting=10,그 외 비밀 전용 key 없음
+72,앱 프레임워크,`google-services.json`,1,841,5,5,5,0,gold:SECRET=5,"`client[].api_key[].current_key`: Firebase API 키 (`AIza...` 형태 문자열). 비밀 아님, 코드/설정에 포함해도 되는 식별용 키 (단 API 제한 적용 권장)"
+72,앱 프레임워크,`google-services.json`,2,842,5,10,5,5,gold:SECRET=5 identifier=5,"`client[].oauth_client[].client_id`: OAuth 클라이언트 ID (비밀 아님, `client_type == 3` 이 웹 클라이언트)"
+72,앱 프레임워크,`google-services.json`,3,843,5,10,5,5,gold:SECRET=5 identifier=5,`client[].client_info.mobilesdk_app_id`: Firebase 앱 ID (비밀 아님)
+72,앱 프레임워크,`google-services.json`,4,844,5,20,5,15,gold:SECRET=5 identifier=15,"`project_info.project_id`, `project_number`, `storage_bucket`, `firebase_url`: 식별자 (비밀 아님)"
+72,앱 프레임워크,`google-services.json`,5,845,5,5,5,0,gold:SECRET=5,클라이언트 시크릿/개인키 필드 없음
+73,앱 프레임워크,`firebase.json`,1,849,5,15,0,15,reference=10 setting=5,"비밀값을 직접 담는 key 없음 (공식 CLI JSON 스키마 확인). 최상위: ailogic, apphosting, auth, database, dataconnect, emulators, extensions, firestore, functions, hosting, remoteconfig, run, storage"
+73,앱 프레임워크,`firebase.json`,2,850,5,10,5,5,gold:SECRET=5 reference=5,예외 참고: `FrameworksBackendOptions.secrets` 는 Secret Manager 이름 목록일 뿐 값 아님. `hosting.headers[].headers[].value` 등 key/value 는 임의 HTTP 헤더라 사용자가 비밀을 넣을 수는 있으나 비밀 전용 필드 아님
+73,앱 프레임워크,`firebase.json`,3,851,5,10,0,10,identifier=10,"구분: `.firebaserc` 는 프로젝트 ID/deploy target 별칭(비밀 아님). 서비스 계정 JSON (`private_key`, `client_email`)은 별도 파일이며 firebase.json 과 무관"
+74,DB / 메시징 / 웹서버,`.my.cnf` / `my.cnf`,1,857,5,5,5,0,gold:PASSWORD=5,"`password` ([client], [mysql], [mysqldump] 등 옵션 그룹): 평문 비밀번호"
+74,DB / 메시징 / 웹서버,`.my.cnf` / `my.cnf`,2,858,5,5,0,5,reference=5,"`ssl-key`: 개인키 파일경로 (키 자체는 파일, 설정에는 경로)"
+74,DB / 메시징 / 웹서버,`.my.cnf` / `my.cnf`,3,859,5,5,0,5,setting=5,`login-path`: 비밀 아님 (mysql_config_editor가 만든 암호화 .mylogin.cnf 참조)
+75,DB / 메시징 / 웹서버,`.pgpass`,1,863,5,10,10,0,gold:PASSWORD=10,"`hostname:port:database:username:password` 한 줄 형식, 마지막 필드: 평문 비밀번호 (앞 4개는 * 허용, 0600 필요, Windows는 pgpass.conf)"
+76,DB / 메시징 / 웹서버,`redis.conf`,1,867,5,5,5,0,gold:PASSWORD=5,`requirepass`: 평문
+76,DB / 메시징 / 웹서버,`redis.conf`,2,868,5,5,5,0,gold:PASSWORD=5,`masterauth`: 평문
+76,DB / 메시징 / 웹서버,`redis.conf`,3,869,5,5,0,5,identifier=5,"`masteruser`: 사용자명 (비밀 아님, masterauth와 쌍)"
+76,DB / 메시징 / 웹서버,`redis.conf`,4,870,5,5,5,0,gold:PASSWORD=5,`user <name> ... >password`: 평문 비밀번호 (> 접두사)
+76,DB / 메시징 / 웹서버,`redis.conf`,5,871,5,5,0,5,hash=5,`user <name> ... #<sha256hex>`: 해시 (# 접두사)
+76,DB / 메시징 / 웹서버,`redis.conf`,6,872,5,5,0,5,reference=5,`aclfile`: ACL 파일경로 (파일 안에 위 user 규칙)
+76,DB / 메시징 / 웹서버,`redis.conf`,7,873,5,5,5,0,gold:PASSWORD=5,`tls-key-file-pass`: 평문 (개인키 암호)
+76,DB / 메시징 / 웹서버,`redis.conf`,8,874,5,5,5,0,gold:PASSWORD=5,`tls-client-key-file-pass`: 평문
+76,DB / 메시징 / 웹서버,`redis.conf`,9,875,5,10,0,10,reference=10,"`tls-key-file`, `tls-client-key-file`: 개인키 파일경로"
+77,DB / 메시징 / 웹서버,`mongod.conf`,1,879,5,5,0,5,reference=5,`security.keyFile`: 클러스터 내부 인증 공유 비밀 파일경로
+77,DB / 메시징 / 웹서버,`mongod.conf`,2,880,5,5,0,5,reference=5,`net.tls.certificateKeyFile`: 인증서+개인키 PEM 파일경로
+77,DB / 메시징 / 웹서버,`mongod.conf`,3,881,5,5,5,0,gold:PASSWORD=5,`net.tls.certificateKeyFilePassword`: 평문
+77,DB / 메시징 / 웹서버,`mongod.conf`,4,882,5,5,0,5,reference=5,`net.tls.clusterFile`: 파일경로
+77,DB / 메시징 / 웹서버,`mongod.conf`,5,883,5,5,5,0,gold:PASSWORD=5,`net.tls.clusterPassword`: 평문
+77,DB / 메시징 / 웹서버,`mongod.conf`,6,884,5,5,5,0,gold:PASSWORD=5,`security.kmip.clientCertificatePassword`: 평문
+77,DB / 메시징 / 웹서버,`mongod.conf`,7,885,5,5,0,5,reference=5,`security.kmip.clientCertificateFile`: 파일경로
+77,DB / 메시징 / 웹서버,`mongod.conf`,8,886,5,5,0,5,identifier=5,`security.ldap.bind.queryUser`: 사용자명 (비밀 아님)
+77,DB / 메시징 / 웹서버,`mongod.conf`,9,887,5,5,5,0,gold:PASSWORD=5,`security.ldap.bind.queryPassword`: 평문
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,1,891,5,5,0,5,reference=5,"구분: `*.secure_*` 항목은 elasticsearch-keystore 전용 (yml에 쓰면 안 됨), 평문 yml 항목은 일부 deprecated"
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,2,892,5,5,5,0,gold:PASSWORD=5,"`xpack.security.http.ssl.key_passphrase`: 평문 (deprecated 7.17, secure_key_passphrase 권장)"
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,3,893,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.secure_key_passphrase`: keystore 전용
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,4,894,5,5,5,0,gold:PASSWORD=5,`xpack.security.transport.ssl.key_passphrase`: 평문 (deprecated)
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,5,895,5,5,5,0,gold:PASSWORD=5,`xpack.security.transport.ssl.secure_key_passphrase`: keystore 전용
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,6,896,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.keystore.password`: 평문 (deprecated)
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,7,897,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.keystore.secure_password`: keystore 전용
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,8,898,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.keystore.key_password`: 평문 (deprecated)
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,9,899,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.keystore.secure_key_password`: keystore 전용
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,10,900,5,5,5,0,gold:PASSWORD=5,`xpack.security.http.ssl.truststore.password` / `.secure_password`: 평문 / keystore 전용
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,11,901,5,10,10,0,gold:PASSWORD=10,"`xpack.security.transport.ssl.keystore.password`, `.secure_password`, `.key_password`, `.secure_key_password`, `truststore.password`, `truststore.secure_password`: 위와 동일 패턴"
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,12,902,5,5,5,0,gold:PASSWORD=5,`xpack.security.authc.realms.ldap.<name>.secure_bind_password`: keystore 전용 (LDAP bind 비밀번호)
+78,DB / 메시징 / 웹서버,`elasticsearch.yml`,13,903,5,10,0,10,reference=10,"`xpack.security.http.ssl.key`, `xpack.security.transport.ssl.key`: 개인키 파일경로"
+79,DB / 메시징 / 웹서버,`kibana.yml`,1,907,5,5,5,0,gold:PASSWORD=5,`elasticsearch.password`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,2,908,5,5,5,0,gold:TOKEN=5,`elasticsearch.serviceAccountToken`: 평문 토큰
+79,DB / 메시징 / 웹서버,`kibana.yml`,3,909,5,5,0,5,identifier=5,`elasticsearch.username`: 사용자명 (비밀 아님)
+79,DB / 메시징 / 웹서버,`kibana.yml`,4,910,5,5,5,0,gold:PASSWORD=5,`elasticsearch.ssl.keyPassphrase`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,5,911,5,5,5,0,gold:PASSWORD=5,`elasticsearch.ssl.keystore.password`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,6,912,5,5,5,0,gold:PASSWORD=5,`elasticsearch.ssl.truststore.password`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,7,914,5,5,0,5,reference=5,`elasticsearch.ssl.key`: 개인키 파일경로
+79,DB / 메시징 / 웹서버,`kibana.yml`,8,915,5,5,5,0,gold:PASSWORD=5,`server.ssl.keyPassphrase`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,9,916,5,5,5,0,gold:PASSWORD=5,`server.ssl.keystore.password`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,10,917,5,5,5,0,gold:PASSWORD=5,`server.ssl.truststore.password`: 평문
+79,DB / 메시징 / 웹서버,`kibana.yml`,11,918,5,5,0,5,reference=5,`server.ssl.key`: 개인키 파일경로
+79,DB / 메시징 / 웹서버,`kibana.yml`,12,919,5,5,5,0,gold:SECRET=5,`xpack.encryptedSavedObjects.encryptionKey`: 평문 암호화 키 (32자 이상)
+79,DB / 메시징 / 웹서버,`kibana.yml`,13,920,5,5,5,0,gold:SECRET=5,`xpack.security.encryptionKey`: 평문 암호화 키
+79,DB / 메시징 / 웹서버,`kibana.yml`,14,921,5,5,5,0,gold:SECRET=5,`xpack.reporting.encryptionKey`: 평문 암호화 키
+79,DB / 메시징 / 웹서버,`kibana.yml`,15,922,5,10,0,10,reference=10,참고: 위 평문 항목 다수는 kibana-keystore로도 설정 가능
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,1,926,5,5,0,5,identifier=5,`default_user`: 사용자명 (비밀 아님)
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,2,927,5,5,3,2,encrypted=2 gold:PASSWORD=3,`default_pass`: 평문 또는 `encrypted:...` (Cuttlefish 암호화 값)
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,3,928,5,5,5,0,gold:PASSWORD=5,`default_users.<name>.password`: 평문 (`default_users.<name>.vhost_pattern/tags/configure/read/write`와 함께 사용자별 초기 계정 정의)
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,4,930,5,10,5,5,gold:PASSWORD=5 identifier=5,`stomp.default_user` / `stomp.default_pass`: 사용자명 / 평문
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,5,931,5,5,3,2,encrypted=2 gold:PASSWORD=3,`ssl_options.password`: 평문 또는 `encrypted:...` (개인키 암호)
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,6,932,5,5,0,5,reference=5,`ssl_options.keyfile`: 개인키 파일경로
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,7,933,5,10,0,10,reference=10,"`management.ssl.keyfile`, `prometheus.ssl.keyfile`: 개인키 파일경로"
+80,DB / 메시징 / 웹서버,`rabbitmq.conf`,8,934,5,5,5,0,gold:SECRET=5,`management.credential_encryption_secret`: 평문 비밀
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,1,938,5,5,5,0,gold:PASSWORD=5,`ssl.keystore.password`: 평문
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,2,939,5,5,5,0,gold:PASSWORD=5,`ssl.key.password`: 평문
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,3,940,5,5,5,0,gold:PASSWORD=5,`ssl.truststore.password`: 평문
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,4,941,5,5,5,0,gold:PRIVATE_KEY=5,`ssl.keystore.key`: PEM 개인키 본문 (평문)
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,5,942,5,5,0,5,reference=5,`ssl.keystore.location`: 파일경로
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,6,943,5,5,5,0,gold:PASSWORD=5,`sasl.jaas.config`: 평문 (JAAS 문자열 내 username/password)
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,7,944,5,15,15,0,gold:PASSWORD=15,"`listener.name.<listener>.<mechanism>.sasl.jaas.config`: 평문 (위와 동일, 형식은 문서 기준)"
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,8,945,5,5,5,0,gold:SECRET=5,`sasl.oauthbearer.client.credentials.client.secret`: 평문 (클라이언트 설정)
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,9,946,5,5,0,5,reference=5,`sasl.oauthbearer.assertion.private.key.file`: 개인키 파일경로
+81,DB / 메시징 / 웹서버,Kafka `server.properties`,10,947,5,5,5,0,gold:PASSWORD=5,`sasl.oauthbearer.assertion.private.key.passphrase`: 평문
+82,DB / 메시징 / 웹서버,JAAS `.conf`,1,951,5,5,5,0,gold:PASSWORD=5,"`org.apache.kafka.common.security.plain.PlainLoginModule`의 `username`, `password`: 평문"
+82,DB / 메시징 / 웹서버,JAAS `.conf`,2,952,5,15,15,0,gold:PASSWORD=15,"같은 모듈 서버측 `user_<name>=""<password>""`: 평문"
+82,DB / 메시징 / 웹서버,JAAS `.conf`,3,953,5,5,5,0,gold:PASSWORD=5,"`org.apache.kafka.common.security.scram.ScramLoginModule`의 `username`, `password`: 평문"
+82,DB / 메시징 / 웹서버,JAAS `.conf`,4,954,5,5,0,5,reference=5,`com.sun.security.auth.module.Krb5LoginModule`의 `keyTab`: keytab 파일경로 (파일 자체가 비밀)
+82,DB / 메시징 / 웹서버,JAAS `.conf`,5,955,5,5,0,5,identifier=5,`Krb5LoginModule`의 `principal`: 비밀 아님
+82,DB / 메시징 / 웹서버,JAAS `.conf`,6,956,5,15,0,15,setting=15,"`Krb5LoginModule`: 평문 `password` 옵션은 없음. 비밀번호는 프롬프트(콜백) 또는 sharedState(`javax.security.auth.login.password`, `useFirstPass`/`tryFirstPass`/`storePass`)로만 전달됨"
+83,DB / 메시징 / 웹서버,`nginx.conf`,1,961,5,5,0,5,reference=5,`auth_basic_user_file`: .htpasswd 해시 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,2,962,5,5,0,5,reference=5,`ssl_certificate_key`: 개인키 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,3,963,5,5,0,5,reference=5,`ssl_password_file`: 개인키 암호 목록 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,4,964,5,5,0,5,reference=5,`proxy_ssl_certificate_key`: 개인키 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,5,965,5,5,0,5,reference=5,`proxy_ssl_password_file`: 암호 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,6,966,5,5,0,5,reference=5,`ssl_session_ticket_key`: 세션 티켓 키 파일경로
+83,DB / 메시징 / 웹서버,`nginx.conf`,7,967,5,5,5,0,gold:TOKEN=5,"`proxy_set_header Authorization ...`: 값에 평문/Base64 자격증명이 들어갈 수 있음 (일반 디렉티브 사용, 별도 비밀 key 아님)"
+84,DB / 메시징 / 웹서버,`.htpasswd`,1,971,5,10,0,10,hash=10,"`user:hash`: 해시. 접두사 `$apr1$`(MD5, -m), `{SHA}`(-s), `$2y$`(bcrypt, -B), crypt()(-d)"
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,1,975,5,5,5,0,gold:PASSWORD=5,`stats auth <user>:<passwd>`: 평문
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,2,976,5,5,0,5,hash=5,`userlist` 내 `user <name> password <hash>`: 해시 (crypt)
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,3,977,5,5,5,0,gold:PASSWORD=5,`userlist` 내 `user <name> insecure-password <pw>`: 평문
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,4,978,5,10,0,10,reference=10,`bind ... crt <file>` / `crt-list`: 인증서+개인키 PEM 파일경로
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,5,979,5,5,0,5,setting=5,`ssl-load-extra-files`: 키 등 추가 파일 로딩 지시 (경로)
+85,DB / 메시징 / 웹서버,`haproxy.cfg`,6,980,5,5,5,0,gold:TOKEN=5,`http-request set-header Authorization ...`: 값에 자격증명 가능
+86,DB / 메시징 / 웹서버,`traefik.yml`,1,984,5,5,5,0,gold:SECRET=5,`certificatesResolvers.<name>.acme.eab.hmacEncoded`: 평문 (Base64 HMAC 키)
+86,DB / 메시징 / 웹서버,`traefik.yml`,2,985,5,5,0,5,identifier=5,`certificatesResolvers.<name>.acme.eab.kid`: 키 ID
+86,DB / 메시징 / 웹서버,`traefik.yml`,3,986,5,5,0,5,reference=5,`certificatesResolvers.<name>.acme.storage`: acme.json 파일경로
+86,DB / 메시징 / 웹서버,`traefik.yml`,4,987,5,5,0,5,setting=5,"`certificatesResolvers.<name>.acme.dnsChallenge.provider`: provider명 (비밀 아님, 자격증명은 provider별 환경변수, 예: `CF_API_TOKEN`)"
+86,DB / 메시징 / 웹서버,`traefik.yml`,5,989,5,5,5,0,gold:TOKEN=5,`providers.consul.token` 등 KV provider `token`: 평문
+86,DB / 메시징 / 웹서버,`traefik.yml`,6,990,5,10,5,5,gold:PASSWORD=5 reference=5,"`providers.docker.username` / `password`, `providers.consul.tls.key`: 평문 / 파일경로"
+86,DB / 메시징 / 웹서버,`traefik.yml`,7,991,5,5,0,5,reference=5,`providers.http.tls.key`: 파일경로
+86,DB / 메시징 / 웹서버,`traefik.yml`,8,992,5,5,5,0,gold:TOKEN=5,`providers.kubernetesCRD.token`: 평문 토큰 (경로형 `certAuthFilePath`는 CA 파일)
+86,DB / 메시징 / 웹서버,`traefik.yml`,9,993,5,5,3,2,gold:TOKEN=3 reference=2,"`metrics.influxDB2.token`: 평문 (또는 파일경로, `FileOrContent`)"
+86,DB / 메시징 / 웹서버,`traefik.yml`,10,994,5,5,5,0,gold:SECRET=2 gold:TOKEN=3,"`metrics.otlp.http.headers.<name>`, `metrics.otlp.grpc.headers.<name>`: 평문 헤더 값 (Authorization 등 자격증명 가능)"
+86,DB / 메시징 / 웹서버,`traefik.yml`,11,995,5,10,0,10,setting=10,"`metrics.prometheus`, `metrics.datadog`, `metrics.statsD`: 별도 비밀 key 없음 (`basicAuth`/`apiKey` 같은 key는 metrics 아래에 없음)"
+86,DB / 메시징 / 웹서버,`traefik.yml`,12,997,5,10,0,10,hash=10,`http.middlewares.<name>.basicAuth.users`: `user:hash` ($apr1$ 등 htpasswd 해시)
+86,DB / 메시징 / 웹서버,`traefik.yml`,13,998,5,5,0,5,reference=5,`basicAuth.usersFile`: 해시 파일경로
+86,DB / 메시징 / 웹서버,`traefik.yml`,14,999,5,5,0,5,hash=3 reference=2,"`http.middlewares.<name>.digestAuth.users`, `usersFile`: `user:realm:md5hash` 해시"
+86,DB / 메시징 / 웹서버,`traefik.yml`,15,1000,5,10,0,10,setting=10,"`api.insecure`, `api.dashboard`: 비밀값 아님 (노출 설정)"
+86,DB / 메시징 / 웹서버,`traefik.yml`,16,1001,5,10,0,10,setting=10,"`experimental.plugins.<name>.moduleName`, `version`: 비밀 아님 (플러그인 settings에 비밀 가능, 플러그인별)"
+87,DB / 메시징 / 웹서버,`acme.json`,1,1005,5,20,10,10,gold:PRIVATE_KEY=10 public_key=5 setting=5,"JSON 구조는 소스 기준. 최상위 resolver명 > `Account`, `Certificates`"
+87,DB / 메시징 / 웹서버,`acme.json`,2,1006,5,15,10,5,gold:PRIVATE_KEY=10 public_key=5,`Account.PrivateKey`: Base64 ACME 계정 개인키 (평문)
+87,DB / 메시징 / 웹서버,`acme.json`,3,1007,5,25,10,15,gold:PRIVATE_KEY=10 identifier=10 public_key=5,"`Account.Email`, `Account.Registration`: 비밀 아님"
+87,DB / 메시징 / 웹서버,`acme.json`,4,1008,5,15,10,5,gold:PRIVATE_KEY=10 public_key=5,`Certificates[].key`: Base64 인증서 개인키 (평문)
+87,DB / 메시징 / 웹서버,`acme.json`,5,1009,5,15,10,5,gold:PRIVATE_KEY=10 public_key=5,`Certificates[].certificate`: 공개 인증서 (비밀 아님)
+87,DB / 메시징 / 웹서버,`acme.json`,6,1010,5,20,10,10,gold:PRIVATE_KEY=10 public_key=5 setting=5,`Certificates[].domain`: 비밀 아님
+88,DB / 메시징 / 웹서버,`httpd.conf`,1,1014,5,5,0,5,reference=5,`SSLCertificateKeyFile`: 개인키 파일경로
+88,DB / 메시징 / 웹서버,`httpd.conf`,2,1015,5,5,0,5,setting=5,"`SSLPassPhraseDialog`: 암호 입력 방식 (builtin / exec:<프로그램> / |프로그램), 값 자체는 비밀 아님"
+88,DB / 메시징 / 웹서버,`httpd.conf`,3,1016,5,5,0,5,reference=5,`SSLProxyMachineCertificateFile`: 클라이언트 인증서+키 파일경로
+88,DB / 메시징 / 웹서버,`httpd.conf`,4,1017,5,5,0,5,reference=5,`SSLSessionTicketKeyFile`: 티켓 키 파일경로
+88,DB / 메시징 / 웹서버,`httpd.conf`,5,1018,5,5,0,5,reference=5,`AuthUserFile`: 해시 파일경로 (.htpasswd)
+88,DB / 메시징 / 웹서버,`httpd.conf`,6,1019,5,5,0,5,reference=5,`AuthDigestProvider` + `AuthUserFile`: digest용 해시 파일경로
+88,DB / 메시징 / 웹서버,`httpd.conf`,7,1020,5,5,0,5,identifier=5,`AuthLDAPBindDN`: 비밀 아님 (DN)
+88,DB / 메시징 / 웹서버,`httpd.conf`,8,1021,5,5,5,0,gold:PASSWORD=5,`AuthLDAPBindPassword`: 평문
+88,DB / 메시징 / 웹서버,`httpd.conf`,9,1022,5,5,5,0,gold:PASSWORD=5,`ProxyRemote` / `ProxyRemoteMatch`: 세 번째 선택 인자 `username:password`에 Basic 인증 평문 자격증명 (`ProxyRemote match remote-server [username:password]`)
+88,DB / 메시징 / 웹서버,`httpd.conf`,10,1024,5,5,5,0,gold:TOKEN=5,`RequestHeader set Authorization ...`: 값에 자격증명 가능
+89,네트워크 / 키 파일 / OS,`wg0.conf`,1,1030,5,10,5,5,gold:PRIVATE_KEY=5 public_key=5,`[Interface] PrivateKey`: 인터페이스 개인키 (base64 32바이트)
+89,네트워크 / 키 파일 / OS,`wg0.conf`,2,1031,5,15,10,5,gold:PRIVATE_KEY=5 gold:SECRET=5 public_key=5,`[Peer] PresharedKey`: 피어 사전공유키 (base64 32바이트)
+89,네트워크 / 키 파일 / OS,`wg0.conf`,3,1032,5,5,2,3,gold:PRIVATE_KEY=2 reference=3,`PreUp` / `PostUp` / `PreDown` / `PostDown`: 비밀값 전용 key 아님. 셸 명령에 `wg set %i private-key ...` 형태로 키 경로/값이 들어갈 수 있음 (명령 문자열)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,1,1036,5,15,5,10,gold:PRIVATE_KEY=5 public_key=10,`<key>`: 개인키 인라인 (PEM 블록)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,2,1037,5,5,5,0,gold:PRIVATE_KEY=5,`<pkcs12>`: PKCS#12 번들 인라인 (base64)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,3,1038,5,5,5,0,gold:SECRET=5,`<tls-auth>`: 정적 HMAC 키 (OpenVPN Static key V1 블록)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,4,1039,5,5,5,0,gold:SECRET=5,`<tls-crypt>`: tls-crypt 정적 키 (Static key V1 블록)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,5,1040,5,5,5,0,gold:SECRET=5,`<tls-crypt-v2>`: 클라이언트 tls-crypt-v2 키 (PEM형 블록)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,6,1041,5,5,5,0,gold:PASSWORD=5,`<auth-user-pass>`: 인라인 사용자명/비밀번호 (2줄 텍스트)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,7,1042,5,5,5,0,gold:PASSWORD=5,`<http-proxy-user-pass>`: 프록시 사용자명/비밀번호 (2줄 텍스트)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,8,1043,5,5,0,5,reference=5,`auth-user-pass [file]`: 사용자명/비밀번호 파일 경로 (파일에는 2줄 평문)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,9,1044,5,5,0,5,reference=5,`askpass [file]`: 개인키 패스프레이즈 파일 경로 (평문 1줄)
+90,네트워크 / 키 파일 / OS,`*.ovpn`,10,1045,5,5,0,5,reference=5,"`tls-auth file [dir]`, `tls-crypt file`, `tls-crypt-v2 file`, `key file`, `pkcs12 file`: 키 파일 경로 (경로 자체는 비밀 아님)"
+90,네트워크 / 키 파일 / OS,`*.ovpn`,11,1046,5,5,0,5,reference=5,`auth-gen-token-secret file`: 토큰 서명용 비밀 파일 경로
+90,네트워크 / 키 파일 / OS,`*.ovpn`,12,1047,5,5,0,5,reference=5,`management IP port pw-file`: 관리 인터페이스 비밀번호 파일 경로
+90,네트워크 / 키 파일 / OS,`*.ovpn`,13,1048,5,5,2,3,gold:SECRET=2 reference=3,"`secret file [direction]`: 정적 키 모드 (<secret> 인라인 블록 지원, 단 deprecated이며 2.7/master에서 제거됨. 2.6까지만 유효)"
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,1,1053,5,5,5,0,gold:PASSWORD=2 gold:SECRET=3,`[selector] : PSK <secret>`: IKE 사전공유키 (따옴표 문자열 또는 0x/0s 인코딩)
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,2,1054,5,10,3,7,gold:PASSWORD=3 reference=5 setting=2,`: RSA <file> [passphrase | %prompt]`: RSA 개인키 파일 + 패스프레이즈
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,3,1055,5,10,3,7,gold:PASSWORD=3 reference=5 setting=2,`: ECDSA <file> [passphrase | %prompt]`: ECDSA 개인키 파일 + 패스프레이즈
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,4,1056,5,10,3,7,gold:PASSWORD=3 reference=5 setting=2,`: P12 <file> [passphrase | %prompt]`: PKCS#12 파일 + 패스프레이즈
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,5,1057,5,5,5,0,gold:PASSWORD=5,`<id> : EAP <secret>`: EAP 비밀번호 (IKEv2 전용)
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,6,1058,5,5,5,0,gold:PASSWORD=5,`<id> : XAUTH <secret>`: XAUTH 비밀번호 (IKEv1 전용)
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,7,1059,5,5,0,5,hash=5,`<id> : NTLM <secret>`: NTLM 해시 MD4(UTF-16LE(pw)) (eap-mschapv2 전용)
+91,네트워크 / 키 파일 / OS,`ipsec.secrets`,8,1060,5,5,0,5,non_credential=5,`: PIN %smartcard[...]: <pin>`: 스마트카드 PIN
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,1,1064,5,5,5,0,gold:PASSWORD=3 gold:SECRET=2,`psk`: WPA PSK (8..63자 passphrase 따옴표 또는 64자 hex)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,2,1065,5,5,5,0,gold:PASSWORD=5,`sae_password`: SAE 비밀번호 (문자열)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,3,1066,5,10,10,0,gold:SECRET=10,`wep_key0` ~ `wep_key3`: 정적 WEP 키 (ASCII 따옴표 또는 hex)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,4,1067,5,5,3,2,gold:PASSWORD=3 hash=2,"`password`: EAP 비밀번호 (문자열, `hash:` 형식 NT 해시 가능)"
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,5,1068,5,5,5,0,gold:PASSWORD=5,`private_key_passwd`: 개인키 패스워드 (문자열)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,6,1069,5,5,5,0,gold:PASSWORD=5,`private_key2_passwd`: phase2 개인키 패스워드 (문자열)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,7,1070,5,5,0,5,non_credential=5,`pin`: 스마트카드/엔진 PIN (문자열)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,8,1071,5,10,5,5,gold:SECRET=5 identifier=5,`mka_cak`: MACsec CAK (hex 16바이트)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,9,1072,5,5,0,5,reference=5,`private_key`: 개인키 파일 경로 또는 PKCS#11/`hash://` URI (값 자체는 경로)
+92,네트워크 / 키 파일 / OS,`wpa_supplicant.conf`,10,1073,5,15,10,5,gold:PASSWORD=10 reference=5,`ext_password_backend`: 외부 비밀 저장소 지정 (예시 형태 `test:pw1=password|pw2=testing`)
+93,네트워크 / 키 파일 / OS,"`id_rsa`, `id_ed25519`",1,1077,5,5,5,0,gold:PRIVATE_KEY=5,"`-----BEGIN OPENSSH PRIVATE KEY-----` / `-----END OPENSSH PRIVATE KEY-----`: OpenSSH 신형 포맷, 매직 `openssh-key-v1`, cipher/kdf `none` 이면 비암호화, kdf `bcrypt` 이면 패스프레이즈 암호화"
+93,네트워크 / 키 파일 / OS,"`id_rsa`, `id_ed25519`",2,1078,5,5,5,0,gold:PRIVATE_KEY=5,"`-----BEGIN RSA PRIVATE KEY-----`: 구형 PEM (PKCS#1), 암호화 시 `Proc-Type: 4,ENCRYPTED` + `DEK-Info: <cipher>,<IV hex>` 헤더"
+94,네트워크 / 키 파일 / OS,"`*.pem`, `*.key`",1,1082,5,5,5,0,gold:PRIVATE_KEY=5,`-----BEGIN PRIVATE KEY-----`: PKCS#8 PrivateKeyInfo (RFC 7468 정의)
+94,네트워크 / 키 파일 / OS,"`*.pem`, `*.key`",2,1083,5,5,5,0,gold:PRIVATE_KEY=5,`-----BEGIN ENCRYPTED PRIVATE KEY-----`: PKCS#8 EncryptedPrivateKeyInfo (RFC 7468 정의)
+94,네트워크 / 키 파일 / OS,"`*.pem`, `*.key`",3,1084,5,7,5,2,gold:PRIVATE_KEY=5 public_key=2,"`-----BEGIN RSA PRIVATE KEY-----`: 전통 PKCS#1 형식 (OpenSSL 문서 확인, RFC 7468 표에는 없음)"
+94,네트워크 / 키 파일 / OS,"`*.pem`, `*.key`",4,1085,5,5,5,0,gold:PRIVATE_KEY=5,"`-----BEGIN EC PRIVATE KEY-----`: SEC1 ECPrivateKey (OpenSSL `PEM_STRING_ECPRIVATEKEY`, RFC 7468 표에는 없음)"
+94,네트워크 / 키 파일 / OS,"`*.pem`, `*.key`",5,1087,5,5,5,0,gold:PRIVATE_KEY=5,"`-----BEGIN DSA PRIVATE KEY-----`: 전통 DSA 개인키 (OpenSSL `PEM_STRING_DSA`, RFC 7468 표에는 없음)"
+95,네트워크 / 키 파일 / OS,"`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",1,1092,5,5,5,0,gold:PRIVATE_KEY=5,`keyBag`: 평문 PKCS#8 개인키 (bagtypes 1)
+95,네트워크 / 키 파일 / OS,"`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",2,1093,5,5,5,0,gold:PRIVATE_KEY=5,`pkcs8ShroudedKeyBag`: 암호화된 PKCS#8 개인키 (bagtypes 2)
+95,네트워크 / 키 파일 / OS,"`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",3,1094,5,5,5,0,gold:SECRET=5,`secretBag`: 임의 비밀 (bagtypes 5)
+95,네트워크 / 키 파일 / OS,"`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",4,1095,5,5,0,5,public_key=5,"`certBag`, `crlBag`: 비밀 아님 (참고)"
+95,네트워크 / 키 파일 / OS,"`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",5,1096,5,5,5,0,gold:PASSWORD=5,무결성/암호화 비밀번호는 파일 밖에서 입력 (MAC 포함)
+96,네트워크 / 키 파일 / OS,`*.jks` (바이너리),1,1100,5,15,0,15,identifier=10 setting=5,`PrivateKeyEntry`: 개인키 + 인증서 체인 (keypass로 보호)
+96,네트워크 / 키 파일 / OS,`*.jks` (바이너리),2,1101,5,5,5,0,gold:PASSWORD=5,"`SecretKeyEntry`: JKS는 미지원 (JavaKeyStore가 PrivateKey만 저장, `Cannot store non-PrivateKeys`). 대칭키는 PKCS12 키스토어에서 `keytool -genseckey`로 저장"
+96,네트워크 / 키 파일 / OS,`*.jks` (바이너리),3,1103,5,5,5,0,gold:PASSWORD=5,`-storepass`: 키스토어 비밀번호 (keytool 옵션)
+96,네트워크 / 키 파일 / OS,`*.jks` (바이너리),4,1104,5,15,15,0,gold:PASSWORD=15,`-keypass`: 엔트리 키 비밀번호 (keytool 옵션)
+96,네트워크 / 키 파일 / OS,`*.jks` (바이너리),5,1105,5,10,0,10,identifier=5 setting=5,`trustedCertEntry`: 비밀 아님 (참고)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,1,1109,5,8,8,0,gold:PASSWORD=3 gold:SECRET=3 gold:TOKEN=2,`Environment=`: 환경변수 값에 비밀 가능 (문서가 비밀 전달에 부적합하다고 명시)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,2,1110,5,5,0,5,reference=5,`EnvironmentFile=`: 환경변수 파일 경로
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,3,1111,5,5,0,5,reference=5,`LoadCredential=`: 파일에서 크리덴셜 로드 (경로)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,4,1112,5,5,0,5,reference=5,`LoadCredentialEncrypted=`: 암호화된 크리덴셜 로드 (경로)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,5,1113,5,5,5,0,gold:TOKEN=5,`SetCredential=`: 리터럴 값 직접 지정 (평문 값)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,6,1114,5,5,0,5,encrypted=5,`SetCredentialEncrypted=`: 암호화된 리터럴 값 (base64 암호문)
+97,네트워크 / 키 파일 / OS,systemd 유닛 파일,7,1115,5,5,5,0,gold:PASSWORD=3 gold:SECRET=2,`ExecStart=` 인자: 명령줄 인자에 비밀 포함 가능 (형식상 고정 key 없음)
+98,네트워크 / 키 파일 / OS,`crontab`,1,1119,5,8,8,0,gold:PASSWORD=3 gold:SECRET=3 gold:TOKEN=2,고정 key 없음. `NAME=value` 환경변수 줄과 명령줄에 비밀 포함 가능 (문자열)
+99,네트워크 / 키 파일 / OS,`supervisord.conf`,1,1123,5,5,3,2,gold:PASSWORD=3 hash=2,`[unix_http_server] password`: HTTP 인증 비밀번호 (평문 또는 `{SHA}` 접두 SHA-1 hex)
+99,네트워크 / 키 파일 / OS,`supervisord.conf`,2,1124,5,5,2,3,gold:PASSWORD=2 hash=3,`[inet_http_server] password`: 동일
+99,네트워크 / 키 파일 / OS,`supervisord.conf`,3,1125,5,5,5,0,gold:PASSWORD=5,`[supervisorctl] password`: supervisord에 인증할 때 쓰는 평문 비밀번호 (서버 측이 `{SHA}`여도 여기엔 평문)
+99,네트워크 / 키 파일 / OS,`supervisord.conf`,4,1127,5,10,10,0,gold:PASSWORD=5 gold:SECRET=5,"`[program:x] environment=`: `KEY=""value"",...` 형식, 비밀 포함 가능"
+99,네트워크 / 키 파일 / OS,`supervisord.conf`,5,1128,5,5,5,0,gold:TOKEN=5,`[supervisord] environment=`: 동일
+100,네트워크 / 키 파일 / OS,`sasl_passwd` (Postfix),1,1132,5,7,7,0,gold:ACCESS_KEY=2 gold:PASSWORD=5,"`[host]:port user:password`: SMTP SASL 자격증명 (평문 비밀번호), `smtp_sasl_password_maps`로 참조"
+101,네트워크 / 키 파일 / OS,`.msmtprc`,1,1136,5,5,5,0,gold:PASSWORD=5,`password`: SMTP 비밀번호 (평문)
+101,네트워크 / 키 파일 / OS,`.msmtprc`,2,1137,5,5,0,5,code=5,`passwordeval`: 비밀번호를 출력하는 명령 (명령 문자열)
+101,네트워크 / 키 파일 / OS,`.msmtprc`,3,1138,5,5,0,5,reference=5,`tls_key_file`: TLS 클라이언트 개인키 경로 또는 PKCS#11 URI
+102,네트워크 / 키 파일 / OS,`.fetchmailrc`,1,1142,5,5,5,0,gold:PASSWORD=5,`password`: 메일 계정 비밀번호 (문자열)
+102,네트워크 / 키 파일 / OS,`.fetchmailrc`,2,1143,5,5,0,5,reference=5,`sslkey`: 클라이언트 SSL 개인키 파일 경로
+103,네트워크 / 키 파일 / OS,`/etc/fstab` (cifs),1,1147,5,5,5,0,gold:PASSWORD=5,`password=` (별칭 `pass=`): 비밀번호 (평문)
+103,네트워크 / 키 파일 / OS,`/etc/fstab` (cifs),2,1148,5,10,10,0,gold:PASSWORD=10,`password2=` (별칭 `pass2=`): 보조 비밀번호 (평문)
+103,네트워크 / 키 파일 / OS,`/etc/fstab` (cifs),3,1149,5,5,0,5,reference=5,`credentials=` (별칭 `cred=`): 자격증명 파일 경로
+103,네트워크 / 키 파일 / OS,`/etc/fstab` (cifs),4,1150,5,10,0,10,identifier=5 setting=5,"`username=` (별칭 `user=`), `domain=` (별칭 `dom=`, `workgroup=`): 비밀 아님 (참고)"
+104,네트워크 / 키 파일 / OS,Samba/CIFS credentials 파일,1,1154,5,5,5,0,gold:PASSWORD=5,`password=`: 비밀번호 (평문)
+104,네트워크 / 키 파일 / OS,Samba/CIFS credentials 파일,2,1155,5,10,0,10,identifier=5 setting=5,"`username=`, `domain=`: 비밀 아님 (참고)"

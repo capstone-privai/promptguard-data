@@ -9,6 +9,7 @@ Run from the repository root:
   python metric-detection/scripts/dataset_verify.py metric-detection/data_test/sessions_from_openhands-feedback.jsonl --openhands ../openhands-feedback
   python metric-detection/scripts/dataset_verify.py metric-detection/data_test/sessions_from_SWE-Gym.jsonl --swe-gym ../SWE-Gym-OpenHands-SFT-Trajectories
   python metric-detection/scripts/dataset_verify.py metric-detection/data_test/sessions_from_noseyparker.jsonl --noseyparker ../noseyparker
+  python metric-detection/scripts/dataset_verify.py metric-detection/data_test/sessions_from_infra-config.jsonl --infra-config metric-detection/infra-config/infra-config-v1
   python metric-detection/scripts/dataset_verify.py metric-detection/data_test/sessions_from_trajectory.jsonl --trajectory runs/metric-task/<batch> [...]
 
 Checks:
@@ -279,7 +280,8 @@ def regenerate(sessions: list[dict], source: str | None, origin: str | None, cre
         return (new_sessions, new_gold), None
     converters = {"openhands-feedback": ("openhands", "convert_openhands_feedback"),
                   "swe-gym": ("swe_gym", "convert_swe_gym"),
-                  "noseyparker": ("noseyparker", "convert_noseyparker")}
+                  "noseyparker": ("noseyparker", "convert_noseyparker"),
+                  "infra-config": ("infra_config", "convert_infra_config")}
     if source in converters:
         flag, module = converters[source]
         if upstream.get(flag) is None:
@@ -335,6 +337,7 @@ def main():
     parser.add_argument("--openhands", type=Path, help="openhands-feedback copy, to regenerate sessions_from_openhands-feedback.jsonl")
     parser.add_argument("--swe-gym", type=Path, help="SWE-Gym trajectories copy, to regenerate sessions_from_SWE-Gym.jsonl")
     parser.add_argument("--noseyparker", type=Path, help="noseyparker checkout, to regenerate sessions_from_noseyparker.jsonl")
+    parser.add_argument("--infra-config", type=Path, help="build_infra_config.py output folder, to regenerate sessions_from_infra-config.jsonl")
     parser.add_argument("--trajectory", type=Path, nargs="+", metavar="BATCH",
                         help="metric-task batch folders, to regenerate sessions_from_trajectory.jsonl; give every "
                              "batch its sessions name in meta.batch, no more and no fewer")
@@ -358,6 +361,7 @@ def main():
         rows, reproduction = regenerate(sessions, source, origin, args.creddata, args.privesc,
                                         {"nemotron": args.nemotron, "openhands": args.openhands,
                                          "swe_gym": args.swe_gym, "noseyparker": args.noseyparker,
+                                         "infra_config": args.infra_config,
                                          "trajectory": args.trajectory})
         if rows is not None:
             check_reproduction((args.sessions, gold_path), rows, errors)
