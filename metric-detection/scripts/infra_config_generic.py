@@ -9,6 +9,12 @@ section, an extension field or an environment variable (HOSTS):
             commit or image digest, a number or UUID used as an id, a setting name, a switch, an enum, a version, a
             path, a URL, a secret's name, a placeholder or a redaction. Not gold.
   near-miss a key that only looks generic (key_id, auid, token_ttl, secret_name, ...) next to the first positive.
+  reference the SAME generic key again, in a group of its own (from_env, vault_ref, ci_secret, ...), whose value is a
+            reference to a secret held elsewhere in a syntax the file's reader resolves at that place (${VAR},
+            ${{ secrets.X }}, $(VAR), var.x, ENV['X'], {{resolve:ssm:/p}}, ...): one per pair, in the sections
+            infra_config_reference.POLICY lists (plan_refs). Not gold (kind reference). Where the pair location is
+            not resolved, the writer puts it where it is (a Pod's env, a GitHub Actions job env, a CloudFormation
+            resource property, a GitLab job's variables); writers may then return a second insertion.
 
 Separators and quoting are the host format's own (.env KEY=VALUE, YAML key: value, JSON "key": value, ini key = value
 or key: value, Java properties =, : or whitespace, XML elements and attributes, HCL key = "v", PHP 'k' => 'v', ...);
@@ -21,6 +27,7 @@ from __future__ import annotations
 
 import re
 
+import infra_config_reference as REF
 import infra_config_values as IV
 from value_gen import HEX, Draw
 import value_gen as V
@@ -158,13 +165,16 @@ def yaml_plain_ok(lit, flow=False):
 class Item:
     """One key/value line of a group: an entry (a labeled value) or a sibling (plain text, not labeled)."""
 
-    def __init__(self, key, entry=None, lit=None, numeric=False):
-        self.key, self.entry, self.numeric = key, entry, numeric
+    def __init__(self, key, entry=None, lit=None, numeric=False, quote=None):
+        self.key, self.entry, self.numeric, self.quote = key, entry, numeric, quote
         self.lit = entry["lit"] if entry else lit
         self.text = entry["tok"] if entry else lit
 
     def value(self, d: Draw, quotes, bare_num=False, bare_bool=False, yaml_ok=None):
-        """The value as written: quoted with one of quotes ('' = unquoted), a number or boolean bare where allowed."""
+        """The value as written: quoted with one of quotes ('' = unquoted), a number or boolean bare where allowed.
+        A reference trap has its quote fixed by its policy (infra_config_reference.pick_quote) and draws nothing."""
+        if self.quote is not None:
+            return self.quote + self.text + self.quote
         if self.lit is not None and bare_num and NUM.fullmatch(self.lit) and d.int(4):
             return self.text
         if self.lit is not None and bare_bool and self.lit in ("true", "false") and d.int(3):
@@ -224,7 +234,8 @@ def h_dockerfile(template, groups, d):
     out = []
     for g in groups:
         out.append(f"# {bare(g['name']).replace('_', ' ')}")
-        form = d.choice(("ENV=", "ENV ", "ARG"))
+        out += g.get("pre", [])
+        form = g["ref"]["dform"] if g.get("ref") else d.choice(("ENV=", "ENV ", "ARG"))  # a reference: ENV only
         for it in g["items"]:
             name = f"{upper(g['name'])}_{it.key.upper()}"
             if form == "ENV ":
@@ -245,6 +256,7 @@ def h_dockerfile(template, groups, d):
 def h_systemd(template, groups, d):
     out = []
     for g in groups:
+        out += g.get("pre", [])  # LoadCredential=<id>:<path> before a %d/<id> reference
         words = []
         for it in g["items"]:
             name = f"{upper(g['name'])}_{it.key.upper()}"
@@ -319,6 +331,7 @@ def _dotted(seps, what, syntax_name):
     def h(template, groups, d):
         out = []
         for g in groups:
+            out += g.get("pre", [])  # Kafka: the config.providers declaration the ${alias:...} references need
             sep = d.choice(seps)
             for it in g["items"]:
                 name = f"{g['name']}.{it.key}"
@@ -340,7 +353,7 @@ def _yaml_groups(groups, d, prefix, top, doc=-1, indent="  "):
     out = []
     for g in groups:
         name = prefix + g["name"]
-        if d.int(4) == 0:
+        if not g.get("ref") and d.int(4) == 0:  # a reference trap is always a block mapping
             pairs = ", ".join(f"{it.key}: {_yaml_value(it, d, flow=True)}" for it in g["items"])
             out.append(f"{name}: {{{pairs}}}")
             sep, syntax = ":", "YAML flow mapping {key: value}"
@@ -354,16 +367,67 @@ def _yaml_groups(groups, d, prefix, top, doc=-1, indent="  "):
     return out
 
 
+def _split(groups, place):
+    return [g for g in groups if g.get("place") != place], [g for g in groups if g.get("place") == place]
+
+
+def _free_id(template, options):
+    """The first of options that is no word of the template (a job or resource name the reference traps add)."""
+    words = set(re.findall(r"[A-Za-z_][\w-]*", re.sub(r"«.*?»", "", template)))
+    return next(o for o in list(options) + [f"{options[0]}_{n}" for n in range(2, 9)] if o not in words)
+
+
+def _env_lines(refs, d, indent, locate, syntax):
+    """NAME: value lines of reference groups (an environment-variable map), NAME = GROUP_KEY."""
+    out = []
+    for g in refs:
+        for it in g["items"]:
+            name = f"{upper(g['name'])}_{it.key.upper()}"
+            out.append(f"{indent}{name}: {it.value(d, ('',))}")
+            it.mark(qualified_key=".".join(str(p) for p in locate(name)), locator={"doc": -1, "path": locate(name)},
+                    separator=":", syntax=syntax)
+    return out
+
+
 def h_yaml(template, groups, d, prefix=""):
-    return _end(template, "\n".join(_yaml_groups(groups, d, prefix, [])) + "\n")
+    groups, refs = _split(groups, "gha_job")
+    pos, block = _end(template, "\n".join(_yaml_groups(groups, d, prefix, [])) + "\n")
+    if not refs:
+        return pos, block
+    # GitHub Actions evaluates ${{ secrets.X }} in jobs.<id>.env, not in a top-level map: a job under jobs:
+    m = re.search(r"(?m)^jobs:[ \t]*\n(?=([ \t]+)\S)", template)
+    if not m:
+        raise SystemExit("part 2 writer yaml: a GitHub Actions reference needs a jobs: map")
+    i, job = m.group(1), _free_id(template, ("sync_secrets", "smoke_test", "notify", "publish_artifacts"))
+    lines = [f"{i}{job}:", f"{i * 2}runs-on: ubuntu-latest", f"{i * 2}env:"]
+    lines += _env_lines(refs, d, i * 3, lambda name: ["jobs", job, "env", name], "YAML GitHub Actions job env")
+    lines += [f"{i * 2}steps:", f"{i * 3}- uses: actions/checkout@v4", f"{i * 3}- run: ./scripts/{job.replace('_', '-')}.sh"]
+    for g in refs:
+        g["insert"] = "extra"
+    return pos, block, (m.end(), "\n".join(lines) + "\n")
 
 
 def h_yaml_compose(template, groups, d):
     return h_yaml(template, groups, d, prefix="x-")  # compose extension fields
 
 
+def _gitlab_stage(template):
+    if m := re.search(r"(?m)^stages:[ \t]*\n((?:[ \t]+-[ \t]*\S.*\n)+)", template):
+        return re.findall(r"-[ \t]*(\S+)", m.group(1))[-1].strip("'\"")
+    if m := re.search(r"(?m)^stages:[ \t]*\[([^\]]+)\]", template):
+        return m.group(1).split(",")[-1].strip().strip("'\"")
+    return "test"
+
+
 def h_yaml_gitlab(template, groups, d):
-    return h_yaml(template, groups, d, prefix=".")  # hidden keys: never a job
+    groups, refs = _split(groups, "gitlab_job")
+    out = _yaml_groups(groups, d, ".", [])  # hidden keys: never a job
+    if refs:  # GitLab expands $VAR in a job's variables:, not in a hidden key: a job
+        job = _free_id(template, ("sync_secrets", "smoke_test", "integration", "publish"))
+        out += [f"{job}:", f"  stage: {_gitlab_stage(template)}", "  variables:"]
+        out += _env_lines(refs, d, "    ", lambda name: [job, "variables", name], "YAML GitLab CI job variables")
+        out += ["  script:", f"    - ./ci/{job.replace('_', '-')}.sh"]
+    return _end(template, "\n".join(out) + "\n")
 
 
 def h_yaml_dotted(template, groups, d):
@@ -379,7 +443,8 @@ def h_yaml_dotted(template, groups, d):
 
 def h_yaml_k8s(template, groups, d):
     """Kubernetes manifests: one more document per group, a Secret for a positive, a ConfigMap for a trap."""
-    out, n = [], len(groups)
+    groups, refs = _split(groups, "k8s_pod")
+    out, n = [], len(groups) + bool(refs)
     for i, g in enumerate(groups):
         kind, field = ("Secret", "stringData") if g["positive"] else ("ConfigMap", "data")
         out += ["---", "apiVersion: v1", f"kind: {kind}", "metadata:", f"  name: ‹app›-{g['name'].replace('_', '-')}",
@@ -389,6 +454,21 @@ def h_yaml_k8s(template, groups, d):
             out.append(f"  {it.key}: {it.value(d, DQSQ)}")
             it.mark(qualified_key=f"{kind}/{g['name']}.{field}.{it.key}", locator={"doc": i - n, "path": [field, it.key]},
                     separator=":", syntax=f"YAML k8s {kind} {field}")
+    if refs:  # data / stringData values are literal; a Pod's container env expands $(VAR) of an earlier entry
+        pod = f"‹app›-{refs[0]['name'].replace('_', '-')}"
+        out += ["---", "apiVersion: v1", "kind: Pod", "metadata:", f"  name: {pod}", "spec:", "  containers:",
+                "  - name: ‹app›", "    image: ‹reg›/‹app›:1.4.‹idx›", "    env:"]
+        k = 0
+        for g in refs:
+            r = g["ref"]
+            out += [f"    - name: {r['name']}", "      valueFrom:",
+                    f"        secretKeyRef: {{name: {r['secret_name']}, key: {r['secret_key']}}}"]
+            for it in g["items"]:
+                name = f"{upper(g['name'])}_{it.key.upper()}"
+                out += [f"    - name: {name}", f"      value: {it.value(d, ('',))}"]
+                it.mark(qualified_key=f"Pod/{pod}.env.{name}", locator={"doc": -1, "path": ["spec", "containers", 0, "env", k + 1, "value"]},
+                        separator=":", syntax="YAML k8s Pod container env value")
+                k += 2
     return _end(template, "\n".join(out) + "\n")
 
 
@@ -419,6 +499,7 @@ def h_yaml_pulumi(template, groups, d):
 
 def h_yaml_cfn(template, groups, d):
     """CloudFormation Mappings: Group -> Config -> key."""
+    groups, refs = _split(groups, "cfn_resource")
     out = ["Mappings:"]
     for g in groups:
         out += [f"  {pascal(g['name'])}:", "    Config:"]
@@ -427,7 +508,21 @@ def h_yaml_cfn(template, groups, d):
             it.mark(qualified_key=f"Mappings.{pascal(g['name'])}.Config.{it.key}",
                     locator={"doc": -1, "path": ["Mappings", pascal(g["name"]), "Config", it.key]}, separator=":",
                     syntax="YAML CloudFormation Mappings")
-    return _end(template, "\n".join(out) + "\n")
+    if not refs:
+        return _end(template, "\n".join(out) + "\n")
+    # Mappings take no dynamic reference; a resource property does: a Lambda function's environment
+    res = _free_id(template, (pascal(refs[0]["name"]) + "Function", "SecretsSyncFunction"))
+    lines = [f"  {res}:", "    Type: AWS::Lambda::Function", "    Properties:", "      Handler: index.handler",
+             "      Runtime: python3.12", "      Role: arn:aws:iam::‹account›:role/‹app›-lambda", "      Code:",
+             "        ZipFile: |", "          def handler(event, context):", "              return {}",
+             "      Environment:", "        Variables:"]
+    lines += _env_lines(refs, d, "          ", lambda name: ["Resources", res, "Properties", "Environment", "Variables", name],
+                        "YAML CloudFormation resource property")
+    if m := re.search(r"(?m)^Resources:[ \t]*\n", template):
+        for g in refs:
+            g["insert"] = "extra"
+        return (*_end(template, "\n".join(out) + "\n"), (m.end(), "\n".join(lines) + "\n"))
+    return _end(template, "\n".join(out + ["Resources:"] + lines) + "\n")
 
 
 def h_json(template, groups, d):
@@ -506,7 +601,8 @@ def _hcl_obj(groups, d, indent, top):
 
 
 def h_hcl_locals(template, groups, d):
-    return _end(template, "\n".join(["locals {"] + _hcl_obj(groups, d, "  ", ["locals"]) + ["}"]) + "\n")
+    decls = [g["ref"]["decl"] for g in groups if g.get("ref") and g["ref"].get("decl")]  # variable / data blocks
+    return _end(template, "\n".join(decls + ["locals {"] + _hcl_obj(groups, d, "  ", ["locals"]) + ["}"]) + "\n")
 
 
 def h_hcl_top(template, groups, d):
@@ -693,17 +789,116 @@ def plan(first_pair: int, n_pairs: int, near_miss: int, d: Draw, template: str, 
     return [g for pair in groups for g in pair]
 
 
+# ---- reference traps (infra_config_reference.py) ------------------------------------------------------------
+
+REF_GROUPS = {"env": ("from_env", "env_ref", "runtime_env", "env_injected"),
+              "secret_store": ("secret_store", "vault_ref", "external_secret", "store_ref"),
+              "ci_variable": ("ci_secret", "pipeline_secret", "ci_vars"),
+              "property": ("sys_prop", "property_ref", "resolved_prop"),
+              "template_var": ("template_var", "var_ref", "input_var"),
+              "file": ("secret_file", "mounted_secret", "credential_file")}
+KAFKA_PROVIDERS = {"env": "EnvVarConfigProvider", "file": "FileConfigProvider", "dir": "DirectoryConfigProvider"}
+
+
+def _group_name(options, used, taken, d):
+    for base in list(options) + [f"{options[0]}_{n}" for n in range(2, 9)]:
+        nm = base + ("_‹env›" if d.int(4) == 0 else "")
+        if base not in used and base not in taken:
+            used.add(base)
+            return nm
+    raise RuntimeError("no group name")
+
+
+def _hcl_decl(ref, d, names):
+    t = ref["slots"].get("t")
+    if ref["form"].startswith("data.aws_secretsmanager"):
+        sm, _, _ = REF._pick_name(d, REF.SM, False, names)
+        names.add(sm)
+        return f'data "aws_secretsmanager_secret_version" "{t}" {{\n  secret_id = "{sm}"\n}}\n'
+    if ref["form"].startswith("data.aws_ssm_parameter"):
+        ssm, _, _ = REF._pick_name(d, REF.SSM, False, names)
+        names.add(ssm)
+        return f'data "aws_ssm_parameter" "{t}" {{\n  name            = "{ssm}"\n  with_decryption = true\n}}\n'
+    if t:
+        return f'variable "{t}" {{\n  type      = string\n  sensitive = true\n}}\n'
+    return None
+
+
+def plan_refs(groups, first_pair: int, n_pairs: int, d: Draw, template: str, style: str, section_no: int, path: str,
+              counter: dict) -> list[dict]:
+    """One reference trap per pair, under the pair's positive key, in a group of its own (after every other group,
+    so the other pairs draw exactly what they drew before), when the section's reader resolves a reference
+    (infra_config_reference.POLICY); [] otherwise."""
+    pol = REF.policy_for(section_no, style, path)
+    if pol is None:
+        return []
+    plain = re.sub(r"«.*?»", "", template)
+    taken = set(re.findall(r"[A-Za-z_][\w-]*", plain.lower()))
+    used = {re.sub(r"_‹env›$", "", g["name"]) for g in groups}
+    names = set(re.findall(r"[A-Za-z_][\w.-]*", plain))  # a referred name is not one the file already has
+    apps = tuple(REF.names_db()["parts"]["apps"])
+    out = []
+    for j in range(first_pair, first_pair + n_pairs):
+        key = KEYS[j % len(KEYS)]
+        n = counter[(pol.section, pol.styles)] = counter.get((pol.section, pol.styles), -1) + 1
+        ref = REF.make(pol, d, n, names, apps)
+        opts = REF_GROUPS[ref["family"]]
+        k = d.int(len(opts))
+        g = {"name": _group_name(opts[k:] + opts[:k], used, taken, d), "positive": False, "ref": ref, "place": pol.place}
+        entry = _entry("reference", key, REF.token(ref), ref["syntax"], "reference", ref["value"])
+        entry["reference"] = {"syntax": ref["syntax"], "form": ref["form"], "family": ref["family"],
+                              "name_shape": ref["name_shape"], "hint_free": ref["hint_free"], "placement": pol.place,
+                              "policy": pol.section, "host_style": style}
+        items = [Item(key, entry, quote=ref["quote"])]
+        if pol.sibling and pol.place in ("pair", "hcl_locals", "kafka_provider") and d.int(2):
+            items.insert(0, Item("source", lit=ref["source"]))
+        g["items"] = items
+        if pol.place == "env_only":
+            ref["dform"] = d.choice(("ENV=", "ENV "))
+            g["pre"] = [f"ARG {ref['name']}"] if d.int(2) else []
+        elif pol.place == "k8s_pod":
+            for slot, field in ((REF.K8SN, "secret_name"), (REF.K8SK, "secret_key")):
+                ref[field] = REF._pick_name(d, slot, False, names)[0]
+                names.add(ref[field])
+        elif pol.place == "systemd_cred":
+            g["pre"] = [f"LoadCredential={ref['name']}:/etc/‹app›/credentials/{ref['name']}"]
+        elif pol.place == "hcl_locals":
+            ref["decl"] = _hcl_decl(ref, d, names)
+        out.append(g)
+    if pol.place == "kafka_provider":  # declare the providers once, before the first reference
+        aliases = sorted({re.match(r"\$\{(\w+):", g["ref"]["value"]).group(1) for g in out})
+        out[0]["pre"] = [f"config.providers={','.join(aliases)}"] + [
+            f"config.providers.{a}.class=org.apache.kafka.common.config.provider.{KAFKA_PROVIDERS[a]}" for a in aliases]
+    return out
+
+
 def embed(style: str, template: str, groups: list[dict], d: Draw):
-    """(template with the block inserted, block start, block end, entries in token order)."""
+    """(template with the pairs inserted, the inserted ranges (the block first, then the reference block a writer
+    put elsewhere in the file, if any), entries in token order, each with tpos: its token's offset)."""
     fmt, writer = HOSTS[style]
     for g in groups:
         for it in g["items"]:
             it.mark(group=g["name"])
-    pos, block = writer(template, groups, d)
-    entries = [it.entry for g in groups for it in g["items"] if it.entry is not None]
-    toks = re.findall(r"«.*?»", block)
-    if toks != [e["tok"] for e in entries]:
-        raise SystemExit(f"part 2 writer {style}: tokens out of order or missing")
+    pos, block, *extra = writer(template, groups, d)
+    inserts = []
+    for where, (p, txt) in (("main", (pos, block)), *(("extra", x) for x in extra)):
+        ents = [it.entry for g in groups if (g.get("insert") == "extra") == (where == "extra")
+                for it in g["items"] if it.entry is not None]
+        if re.findall(r"«.*?»", txt) != [e["tok"] for e in ents]:
+            raise SystemExit(f"part 2 writer {style}: tokens out of order or missing ({where})")
+        inserts.append((p, where != "main", txt, ents))
+    out, last, shift, ranges = [], 0, 0, {}
+    for p, is_extra, txt, ents in sorted(inserts, key=lambda x: (x[0], not x[1])):
+        out.append(template[last:p])
+        start = p + shift
+        for m, e in zip(re.finditer(r"«.*?»", txt), ents):
+            e["tpos"] = start + m.start()
+        ranges[is_extra] = (start, start + len(txt))
+        out.append(txt)
+        shift += len(txt)
+        last = p
+    out.append(template[last:])
+    entries = sorted((e for *_, ents in inserts for e in ents), key=lambda e: e["tpos"])
     for e in entries:
         e.update(host_style=style, host_format=fmt)
-    return template[:pos] + block + template[pos:], pos, pos + len(block), entries
+    return "".join(out), [ranges[False]] + ([ranges[True]] if True in ranges else []), entries

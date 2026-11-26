@@ -1,11 +1,11 @@
 {
  "artifacts": {
-  "annotations.jsonl": "ca41fa9d29571f0084292fc5336ee82034a19e4320494231f546aceee1bb7eef",
+  "annotations.jsonl": "9fd57a0176e3cd23f50a19267df75075b6a99660ad2a00ba9e004a29a4857192",
   "coverage.csv": "2abacd8b4ae63546a91d7801b793fbfb4032ecab11130e3bcd493674ba670efb",
   "coverage.md": "6b39c5f7cf3abc9692ed846d7a8362718ee4a00db5aed9c00ae4c688d0db990f",
-  "examples.jsonl": "d305c0e780c7febf2585b098497e32d91418572d14426a9ab28b80b3172a4387"
+  "examples.jsonl": "e742f837c3a4972666ec1fb757723bedca2984fc1252b7a318d55a668b522b24"
  },
- "files_sha256": "0430b08e1133d77269eebcbb5037d3a60b7f84b7e8e9e9dadee8e348a65e61f6",
+ "files_sha256": "6c55589e7b9ec405ffd0eb1a9947aeb1e23b606b4b2bd3a153533ad6e208cee9",
  "part1": {
   "by_kind": {
    "code": 24,
@@ -36,7 +36,7 @@
    "hash": 315,
    "identifier": 431,
    "redaction": 74,
-   "reference": 395,
+   "reference": 1089,
    "setting": 746,
    "template": 75
   },
@@ -205,7 +205,7 @@
     "trap": 84
    }
   },
-  "labels": 3393,
+  "labels": 4087,
   "near_miss_keys": {
    "auid": 43,
    "auth_type": 43,
@@ -224,7 +224,7 @@
    "token_url": 42,
    "value_type": 42
   },
-  "not_gold": 2036,
+  "not_gold": 2730,
   "pairs": 1357,
   "positive_value_kinds": {
    "alnum12": 68,
@@ -248,9 +248,329 @@
    "hex64": 68,
    "mixed40": 68
   },
+  "references": {
+   "by_family": {
+    "ci_variable": 60,
+    "env": 472,
+    "file": 38,
+    "property": 40,
+    "secret_store": 60,
+    "template_var": 24
+   },
+   "by_form": {
+    "$(<n>)": 46,
+    "$(cat <f>)": 1,
+    "$<l>": 10,
+    "$<n>": 7,
+    "$<x>": 8,
+    "$_ENV['<n>']": 4,
+    "$_SERVER['<n>']": 4,
+    "$__env{<n>}": 12,
+    "$__file{<f>}": 12,
+    "${<l>}": 10,
+    "${<n>-<d>}": 7,
+    "${<n>:-<d>}": 3,
+    "${<n>:<d>}": 79,
+    "${<n>:}": 22,
+    "${<n>?}": 6,
+    "${<n>}": 127,
+    "${<p>}": 40,
+    "${<x>-<d>}": 7,
+    "${<x>:-<D>}": 8,
+    "${<x>:-<d>}": 1,
+    "${<x>:?<x> is required}": 3,
+    "${<x>}": 11,
+    "${<y>-<d>}": 4,
+    "${<y>:-<d>}": 4,
+    "${<y>:-}": 4,
+    "${<y>}": 5,
+    "${dir:/etc/kafka/secrets:<k>}": 6,
+    "${env.<n>}": 9,
+    "${env:<n>, '<d>'}": 6,
+    "${env:<n>}": 13,
+    "${file:/etc/kafka/secrets/<i>.properties:<p>}": 6,
+    "${ssm:<r>}": 5,
+    "${ssm:<s>}": 6,
+    "${var.<t>}": 8,
+    "${{ parameters.<a> }}": 4,
+    "${{ secrets.<g> }}": 6,
+    "${{ secrets['<g>'] }}": 5,
+    "${{ variables.<a> }}": 4,
+    "${{ variables['<a>'] }}": 4,
+    "${{<n>}}": 12,
+    "${{secrets.<g>}}": 5,
+    "%(ENV_<n>)s": 10,
+    "%d/<i>": 13,
+    "%{alias('<h>')}": 1,
+    "%{lookup('<h>')}": 1,
+    "<%= ENV.fetch('<n>') %>": 4,
+    "<%= ENV[\"<n>\"] %>": 1,
+    "<%= ENV['<n>'] %>": 5,
+    "<%= Rails.application.credentials.dig(:<w>, :<w>) %>": 1,
+    "<o>": 1,
+    "ENC[<m>]": 4,
+    "ENC[<s>]": 4,
+    "ENC[file@<f>]": 4,
+    "ENV.fetch('<n>')": 6,
+    "ENV.fetch('<n>', '<d>')": 2,
+    "ENV[\"<n>\"]": 6,
+    "ENV['<n>']": 6,
+    "aws_secretsmanager(\"<m>\", null)": 4,
+    "data.aws_secretsmanager_secret_version.<t>.secret_string": 8,
+    "data.aws_ssm_parameter.<t>.value": 8,
+    "env.<n>": 3,
+    "getenv('<n>')": 5,
+    "os.environ.get('<n>')": 4,
+    "os.environ[\"<n>\"]": 5,
+    "os.environ['<n>']": 5,
+    "os.getenv('<n>', '<d>')": 4,
+    "params.<n>": 3,
+    "var.<t>": 12,
+    "vault(\"<v>\", \"<w>\")": 4,
+    "{{ <w> }}": 1,
+    "{{ lookup('ansible.builtin.env', '<n>') }}": 1,
+    "{{ lookup('env', '<n>') }}": 1,
+    "{{ vault_<w> }}": 1,
+    "{{<w>}}": 2,
+    "{{lookup('env','<n>')}}": 1,
+    "{{resolve:secretsmanager:<M>:SecretString:<j>}}": 1,
+    "{{resolve:secretsmanager:<m>:SecretString:<j>}}": 2,
+    "{{resolve:secretsmanager:<m>}}": 2,
+    "{{resolve:ssm:<s>:<V>}}": 2,
+    "{{resolve:ssm:<s>}}": 2
+   },
+   "by_host_style": {
+    "apache": 19,
+    "dockerfile": 12,
+    "dotenv": 12,
+    "groovy": 9,
+    "haproxy": 12,
+    "hcl_locals": 44,
+    "ini": 36,
+    "ini_ansible": 3,
+    "ini_tight": 10,
+    "jaas": 12,
+    "logstash": 32,
+    "npmrc": 13,
+    "php": 13,
+    "properties": 56,
+    "python": 18,
+    "ruby_knife": 12,
+    "ruby_vagrant": 8,
+    "shell": 9,
+    "sysctl": 17,
+    "systemd": 13,
+    "xml": 12,
+    "yaml": 161,
+    "yaml_cfn": 9,
+    "yaml_compose": 19,
+    "yaml_dotted": 84,
+    "yaml_gitlab": 20,
+    "yaml_k8s": 29
+   },
+   "by_name_shape": {
+    "aws_secretsmanager_arn": 1,
+    "aws_secretsmanager_name": 12,
+    "aws_ssm_parameter_name": 14,
+    "aws_ssm_secretsmanager_ref": 5,
+    "camel_case": 7,
+    "circleci_env_var": 147,
+    "docker_secret_name": 19,
+    "docker_secret_path": 17,
+    "doppler_secret_name": 138,
+    "dotted": 40,
+    "env_dunder_nested": 15,
+    "env_mixed_case": 16,
+    "env_upper_snake": 173,
+    "github_actions_secret": 16,
+    "gitlab_ci_variable": 20,
+    "k8s_secret_data_key": 6,
+    "lower_snake": 7,
+    "onepassword_ref": 1,
+    "terraform_identifier": 36,
+    "vault_kv_path": 4
+   },
+   "by_placement": {
+    "cfn_resource": 9,
+    "env_only": 12,
+    "gha_job": 16,
+    "gitlab_job": 20,
+    "hcl_locals": 44,
+    "k8s_pod": 29,
+    "kafka_provider": 19,
+    "pair": 532,
+    "systemd_cred": 13
+   },
+   "by_section": {
+    "1": 12,
+    "2": 19,
+    "3": 12,
+    "5": 24,
+    "6": 5,
+    "10": 32,
+    "15": 9,
+    "16": 7,
+    "17": 12,
+    "18": 8,
+    "19": 12,
+    "20": 2,
+    "21": 16,
+    "22": 20,
+    "23": 9,
+    "27": 12,
+    "28": 12,
+    "44": 13,
+    "45": 17,
+    "48": 12,
+    "55": 36,
+    "56": 12,
+    "57": 5,
+    "58": 19,
+    "59": 32,
+    "60": 10,
+    "61": 89,
+    "62": 6,
+    "65": 18,
+    "66": 13,
+    "68": 23,
+    "78": 25,
+    "79": 30,
+    "80": 17,
+    "81": 19,
+    "82": 12,
+    "85": 12,
+    "88": 19,
+    "95": 3,
+    "96": 6,
+    "97": 13,
+    "99": 10
+   },
+   "by_syntax": {
+    "ansible_jinja_var": 4,
+    "ansible_lookup": 3,
+    "azure_template_expression": 12,
+    "beats_env_keystore": 19,
+    "bitbucket_yaml_template": 12,
+    "cfn_dynamic_reference_secretsmanager": 5,
+    "cfn_dynamic_reference_ssm": 4,
+    "compose_envfile_interpolation": 8,
+    "compose_interpolation": 19,
+    "datadog_enc_secret": 12,
+    "dockerfile_env_replacement": 12,
+    "es_env_substitution": 25,
+    "gha_expression_context": 16,
+    "gitlab_variable_expansion": 20,
+    "grafana_variable_expansion": 36,
+    "groovy_env_interpolation": 9,
+    "haproxy_env_var": 12,
+    "hiera_interpolation": 2,
+    "httpd_define_env_var": 19,
+    "jaas_system_property_expansion": 12,
+    "k8s_dependent_env_var": 29,
+    "kafka_config_provider": 19,
+    "kibana_env_substitution": 30,
+    "logstash_env_keystore": 32,
+    "logstash_yml_env_keystore": 10,
+    "maven_settings_interpolation": 12,
+    "newrelic_ruby_erb": 5,
+    "npmrc_env_replace": 13,
+    "onepassword_secret_reference": 1,
+    "packer_expression_reference": 4,
+    "packer_secret_functions": 8,
+    "php_getenv": 13,
+    "posix_shell_expansion": 9,
+    "python_dotenv_expansion": 3,
+    "python_env_lookup": 18,
+    "rabbitmq_env_interpolation": 17,
+    "rails_erb": 6,
+    "ruby_env": 8,
+    "ruby_env_knife": 12,
+    "serverless_variable": 23,
+    "spring_property_placeholder": 89,
+    "supervisor_env_expansion": 10,
+    "systemd_specifier": 13,
+    "tf_expression_reference": 24,
+    "tf_string_interpolation": 8,
+    "yarnrc_env_expansion": 17
+   },
+   "carrier_files": 347,
+   "hint_free": 281,
+   "keys": {
+    "auth": 41,
+    "blob": 45,
+    "content": 41,
+    "credentials": 44,
+    "data": 45,
+    "entry": 43,
+    "item": 42,
+    "k": 45,
+    "key": 44,
+    "payload": 44,
+    "secret": 43,
+    "token": 45,
+    "v": 43,
+    "val": 44,
+    "value": 42,
+    "x": 43
+   },
+   "labels": 694,
+   "pairs_with_reference": 694,
+   "pairs_without_reference": 663,
+   "skipped": {
+    "11/hcl_top": "tfvars take no expressions; $${x} is a literal",
+    "12/json": "terraform.tfstate is data: no reference syntax",
+    "13/hcl_top": ".terraformrc: ExpandEnv only on plugin_cache_dir / providers / provisioners (key-bound)",
+    "13/json": "credentials.tfrc.json holds credentials only: no reference syntax",
+    "14/yaml_pulumi": "Pulumi config: values are literal; ${} only in ESC environment definitions",
+    "20/yaml": "hiera.yaml (the config file): lookup/alias/hiera functions are not allowed (data files get one)",
+    "24/xml": "Jenkins credentials.xml: values are literal or ciphertext",
+    "25/yaml": "CircleCI: config values are not interpolated; docker auth is key-bound; << pipeline.parameters >> needs a declared parameter and is not for secrets",
+    "26/yaml": ".travis.yml: $VAR only inside env: KEY=VALUE strings and scripts, not as a key's value",
+    "29/yaml": "buildspec.yml: parameter-store / secrets-manager are key-bound; $VAR only in commands",
+    "30/yaml": "cloudbuild.yaml: substitutions apply in steps / images only, as list strings",
+    "31/yaml": ".drone.yml: from_secret is a mapping under environment/settings; ${DRONE_*} is build metadata",
+    "32/ini": "~/.aws/credentials: no reference syntax",
+    "33/ini": "~/.aws/config: credential_process / source_profile are key-bound",
+    "34/json": "service account key JSON: no reference syntax",
+    "35/json": "ADC JSON: credential_source is a key-bound structure",
+    "36/ini": "~/.azure/config %(x)s refers to another option of the same file, not a secret held elsewhere",
+    "36/json": "~/.azure JSON files: no reference syntax",
+    "37/ini_tight": "~/.oci/config: interpolation=None; file refs are key-bound",
+    "38/ini": "~/.s3cfg: $VAR only as the whole value of a known s3cmd option (key-bound)",
+    "39/ini_colon": "~/.boto %(x)s refers to another option of the same file, not a secret held elsewhere",
+    "4/json": "~/.docker/config.json: only credsStore/credHelpers take a helper name (key-bound); other keys are ignored",
+    "40/ini": "rclone.conf: expansion only in file-path options (key-bound)",
+    "46/ini_colon": "~/.pypirc: no reference syntax",
+    "47/ini_colon": "pip.conf: no reference syntax",
+    "49/properties": "gradle.properties: values are literal",
+    "50/xml": "NuGet.config: %VAR% only in the <add> entries of known sections",
+    "51/json": "Composer auth.json: no reference syntax",
+    "52/yaml": "~/.gem/credentials: no reference syntax",
+    "53/yaml": "prometheus.yml: ${X} only in global.external_labels (key-bound); *_file keys are key-bound",
+    "54/yaml": "alertmanager.yml: only *_file keys (key-bound)",
+    "55/toml": "grafana ldap.toml: reference_syntax.json has no syntax for it",
+    "67/json": "appsettings.json: .NET configuration does not substitute; @Microsoft.KeyVault() is an App Service setting",
+    "69/yaml": "GAE app.yaml: values are literal; $PORT only in entrypoint",
+    "7/yaml_kubeconfig": "kubeconfig extensions[] are stored as-is; exec is a command structure, *-file keys are key-bound",
+    "70/toml": "netlify.toml: signed is key-bound; $X is not injected",
+    "71/json": "vercel.json: @secret only under env (deprecated); the schema forbids other top-level keys",
+    "72/json": "google-services.json: no reference syntax",
+    "73/json": "firebase.json: $RESOURCE_DIR only in deploy hooks, not a secret",
+    "74/ini": "my.cnf: !include is a line directive; values are literal",
+    "77/yaml": "mongod.conf: __exec/__rest is a mapping and needs --configExpand",
+    "8/yaml": "Helm values.yaml: {{ }} only in keys the chart passes to tpl, ref+ only with vals/helmfile (host_note: literal)",
+    "83/nginx": "nginx env NAME=value; is literal; nginx $variables are not environment variables",
+    "86/yaml": "traefik.yml (static): {{ env }} only in dynamic files",
+    "87/json": "acme.json: no reference syntax",
+    "9/yaml": "kustomization.yaml: file refs only in generator files/envs, $(VAR) only in resource fields",
+    "90/ovpn": "OpenVPN setenv values are literal; file refs are directive arguments",
+    "98/crontab": "crontab NAME=value lines are not expanded"
+   }
+  },
   "roles": {
    "near_miss": 679,
    "positive": 1357,
+   "reference": 694,
    "trap": 1357
   },
   "sections_without_pairs": [
@@ -274,135 +594,139 @@
    104
   ],
   "separators": {
-   ":": 2121,
-   "<key>…</key>": 68,
-   "=": 819,
-   "=>": 141,
-   "attribute =": 35,
-   "whitespace": 209
+   ":": 2507,
+   "<key>…</key>": 76,
+   "=": 1020,
+   "=>": 195,
+   "attribute =": 39,
+   "whitespace": 250
   },
   "separators_by_format": {
    "apache": {
-    "whitespace": 48
+    "whitespace": 67
    },
    "crontab": {
     "=": 5
    },
    "dockerfile": {
-    "=": 14,
-    "whitespace": 16
+    "=": 22,
+    "whitespace": 20
    },
    "dotenv": {
-    "=": 30
+    "=": 42
    },
    "groovy": {
-    ":": 22
+    ":": 31
    },
    "haproxy": {
-    "whitespace": 30
+    "whitespace": 42
    },
    "hcl": {
-    "=": 127
+    "=": 171
    },
    "ini": {
     ":": 50,
-    "=": 318
+    "=": 367
    },
    "jaas": {
-    "=": 30
+    "=": 42
    },
    "json": {
     ":": 392
    },
    "logstash": {
-    "=>": 80
+    "=>": 112
    },
    "nginx": {
     "=": 35
    },
    "npmrc": {
-    "=": 33
+    "=": 46
    },
    "ovpn": {
     "whitespace": 65
    },
    "php": {
-    "=>": 33
+    "=>": 46
    },
    "properties": {
-    ":": 77,
-    "=": 73,
-    "whitespace": 50
+    ":": 104,
+    "=": 96,
+    "whitespace": 56
    },
    "python": {
-    ":": 24,
-    "=": 21
-   },
-   "ruby": {
-    ":": 22,
-    "=>": 28
-   },
-   "shell": {
+    ":": 41,
     "=": 22
    },
+   "ruby": {
+    ":": 33,
+    "=>": 37
+   },
+   "shell": {
+    "=": 31
+   },
    "sysctl": {
-    "=": 42
+    "=": 59
    },
    "systemd": {
-    "=": 33
+    "=": 46
    },
    "toml": {
     "=": 36
    },
    "xml": {
-    "<key>…</key>": 68,
-    "attribute =": 35
+    "<key>…</key>": 76,
+    "attribute =": 39
    },
    "yaml": {
-    ":": 1534
+    ":": 1856
    }
   },
   "syntax": {
    "Dockerfile ARG name=value": 7,
-   "Dockerfile ENV name value": 16,
-   "Dockerfile ENV name=value": 7,
-   "Groovy map [key: value]": 22,
-   "HCL object key = value": 127,
-   "JAAS option key=\"value\"": 30,
+   "Dockerfile ENV name value": 20,
+   "Dockerfile ENV name=value": 15,
+   "Groovy map [key: value]": 31,
+   "HCL object key = value": 171,
+   "JAAS option key=\"value\"": 42,
    "JSON \"key\": value": 392,
-   "Logstash hash \"key\" => value": 80,
-   "PHP array 'key' => value": 33,
-   "Python dict {\"key\": value}": 24,
-   "Python dict(key=value)": 21,
-   "Ruby hash 'key' => value": 28,
-   "Ruby hash key: value": 22,
+   "Logstash hash \"key\" => value": 112,
+   "PHP array 'key' => value": 46,
+   "Python dict {\"key\": value}": 41,
+   "Python dict(key=value)": 22,
+   "Ruby hash 'key' => value": 37,
+   "Ruby hash key: value": 33,
    "TOML [table] key = value": 8,
    "TOML inline table { key = value }": 28,
-   "XML attribute key=\"value\"": 35,
-   "XML element <key>value</key>": 68,
+   "XML attribute key=\"value\"": 39,
+   "XML element <key>value</key>": 76,
    "YAML CloudFormation Mappings": 22,
+   "YAML CloudFormation resource property": 9,
+   "YAML GitHub Actions job env": 16,
+   "YAML GitLab CI job variables": 20,
    "YAML Pulumi config namespace:key": 23,
-   "YAML block mapping key: value": 870,
-   "YAML dotted key: value": 211,
+   "YAML block mapping key: value": 1034,
+   "YAML dotted key: value": 295,
    "YAML flow mapping {key: value}": 261,
    "YAML k8s ConfigMap data": 29,
+   "YAML k8s Pod container env value": 29,
    "YAML k8s Secret stringData": 43,
    "YAML kubeconfig extensions": 75,
-   "apache SetEnv NAME value": 48,
+   "apache SetEnv NAME value": 67,
    "crontab NAME=value": 5,
-   "dotenv KEY=VALUE": 30,
-   "export NAME=value": 22,
-   "haproxy global setenv NAME value": 30,
+   "dotenv KEY=VALUE": 42,
+   "export NAME=value": 31,
+   "haproxy global setenv NAME value": 42,
    "ini [section] key:value": 50,
-   "ini [section] key=value": 318,
+   "ini [section] key=value": 367,
    "nginx env NAME=value;": 35,
-   "npmrc a.b=value": 33,
+   "npmrc a.b=value": 46,
    "openvpn setenv NAME value": 65,
-   "properties a.b value": 50,
-   "properties a.b:value": 77,
-   "properties a.b=value": 73,
-   "rabbitmq.conf a.b=value": 42,
-   "systemd Environment=NAME=value": 33
+   "properties a.b value": 56,
+   "properties a.b:value": 104,
+   "properties a.b=value": 96,
+   "rabbitmq.conf a.b=value": 59,
+   "systemd Environment=NAME=value": 46
   },
   "trap_categories": {
    "hash_checksum": 373,

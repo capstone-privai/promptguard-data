@@ -447,7 +447,7 @@ NOT_GOLD = {"ref": "reference", "path": "reference", "secretname": "reference", 
             "user": "identifier", "id": "identifier", "hash": "hash", "set": "setting", "url": "setting",
             "pubcert": "public_key", "pubkey": "public_key", "enc": "encrypted", "cmd": "code",
             "pin": "non_credential", "otp": "non_credential", "empty": "empty", "blob": "setting",
-            "desc": "descriptor", "tmpl": "template", "redact": "redaction"}
+            "desc": "descriptor", "tmpl": "template", "redact": "redaction", "xref": "reference"}
 
 
 def value(d: Draw, kind: str, flavor: str | None, arg: str | None, ctx: dict) -> tuple[str, bool, str, str | None]:
@@ -488,6 +488,8 @@ def value(d: Draw, kind: str, flavor: str | None, arg: str | None, ctx: dict) ->
         text = arg or hashed(d, flavor)
     elif kind in ("set", "url", "cmd", "desc", "tmpl", "redact"):
         text = arg or ""
+    elif kind == "xref":  # a part 2 reference trap (infra_config_reference.py): arg is the value, base64url
+        text = base64.urlsafe_b64decode(arg + "=" * (-len(arg) % 4)).decode()
     elif kind == "pubcert":
         text = pem_cert(d)
     elif kind == "pubkey":

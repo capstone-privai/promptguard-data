@@ -1,0 +1,5812 @@
+{
+ "meta": {
+  "title": "infra-config reference syntax (value is a reference to a secret held elsewhere)",
+  "researched": "2026-11-26",
+  "spec": "infra-config-secret-keys.md",
+  "sections": 104,
+  "syntaxes": 141,
+  "host_styles": 36,
+  "extra_syntaxes": 4,
+  "regex_flavor": "Python re; every form fullmatches its regex, every not_form does not (checked at build time)",
+  "fields": {
+   "readers": "programs that commonly read this file type",
+   "syntaxes[].reader": "set when the syntax belongs to only one of the readers",
+   "kind": "reference | ciphertext (value is in the file, encrypted) | generated (value made at load time) | structural",
+   "key_bound": "regex only describes the value shape; it is a reference only under the keys in allowed_in",
+   "not_forms": "look-alikes that are NOT this syntax (escapes, other tools)",
+   "none_reason": "why the file type has no reference syntax (or only non-reference special forms)",
+   "host_note": "where generator part 2 (infra_config_generic.py) puts generic-key pairs for this section, and whether a reference there is resolved",
+   "generator": "part 1 formats and part 2 host styles of this section (build_infra_config / infra_config_generic.host_style)"
+  },
+  "sections_without_reference_syntax": [
+   "`terraform.tfvars`, `*.auto.tfvars`",
+   "`terraform.tfstate`",
+   "Jenkins `credentials.xml`",
+   "`~/.aws/credentials`",
+   "GCP 서비스 계정 키 JSON",
+   "`~/.netrc`",
+   "`~/.git-credentials`",
+   "`~/.vault-token`",
+   "`~/.pypirc`",
+   "`pip.conf`",
+   "`gradle.properties`",
+   "Composer `auth.json`",
+   "`~/.gem/credentials`",
+   "`config/master.key` (Rails)",
+   "`config/credentials.yml.enc` (Rails)",
+   "`google-services.json`",
+   "`.pgpass`",
+   "`.htpasswd`",
+   "`acme.json`",
+   "`id_rsa`, `id_ed25519`",
+   "`*.pem`, `*.key`",
+   "`*.p12`, `*.pfx` (바이너리, ASN.1 DER)",
+   "`*.jks` (바이너리)",
+   "`sasl_passwd` (Postfix)",
+   "`.fetchmailrc`",
+   "Samba/CIFS credentials 파일"
+  ]
+ },
+ "sections": {
+  "`.env` / `.env.production` / `.env.local`": {
+   "section_no": 1,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "dotenv"
+    ],
+    "host_styles": [
+     "dotenv"
+    ]
+   },
+   "readers": [
+    "docker compose (프로젝트 .env, --env-file, env_file)",
+    "python-dotenv",
+    "dotenv (Node, 확장 없음)",
+    "dotenv-expand / dotenvx (Node)",
+    "Next.js (@next/env)",
+    "Vite (dotenv-expand)",
+    "Ruby dotenv gem",
+    "1Password CLI `op run --env-file`"
+   ],
+   "syntaxes": [
+    {
+     "id": "compose_envfile_interpolation",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "${API_TOKEN:-dev}",
+      "${API_TOKEN-dev}",
+      "${API_TOKEN:?missing}",
+      "${API_TOKEN?missing}",
+      "${API_TOKEN:+x}",
+      "${API_TOKEN+x}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?::?[-+?](?:[^{}]|\\$\\{[^{}]*\\})*)?\\})",
+     "allowed_in": "따옴표 없는 값과 큰따옴표 값",
+     "resolved_when": "docker compose가 .env/--env-file/env_file을 읽을 때",
+     "name_shape": "`[_a-z][_a-z0-9]*` 대소문자 무시",
+     "quoting": "작은따옴표 값은 리터럴 (`VAR='${OTHER}'` → `${OTHER}`)",
+     "pitfalls": [
+      "작은따옴표 안 `${X}`는 compose에서 참조 아님",
+      "구분자는 `=` 또는 `:`"
+     ],
+     "sources": [
+      "https://github.com/docker/docs/blob/main/content/manuals/compose/how-tos/environment-variables/variable-interpolation.md#L40-L56",
+      "https://github.com/docker/docs/blob/main/content/manuals/compose/how-tos/environment-variables/variable-interpolation.md#L130-L165",
+      "https://github.com/compose-spec/compose-spec/blob/main/spec.md#L1362-L1390"
+     ],
+     "reader": "docker compose",
+     "not_forms": [
+      "$$API_TOKEN"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "python_dotenv_expansion",
+     "forms": [
+      "${API_TOKEN}",
+      "${API_TOKEN:-dev}"
+     ],
+     "regex": "\\$\\{[^}:]*(?::-[^}]*)?\\}",
+     "allowed_in": "값 안",
+     "resolved_when": "load_dotenv()/dotenv_values() 호출 시 (interpolate=True 기본)",
+     "name_shape": "이름 `[^}:]*`, 기본값 `[^}]*` (variables.py 정규식)",
+     "quoting": "중괄호 필수",
+     "pitfalls": [
+      "`$API_TOKEN`(중괄호 없음)은 python-dotenv에서 확장 안 됨 (리터럴)",
+      "`:-` 외 `-`, `:?`, `:+` 형식은 문서에 없음"
+     ],
+     "sources": [
+      "https://github.com/theskumar/python-dotenv/blob/main/README.md#L60-L71",
+      "https://github.com/theskumar/python-dotenv/blob/main/README.md#L215-L233",
+      "https://github.com/theskumar/python-dotenv/blob/main/src/dotenv/variables.py#L5-L15"
+     ],
+     "reader": "python-dotenv",
+     "not_forms": [
+      "$API_TOKEN"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "dotenv_expand",
+     "forms": [
+      "${API_TOKEN}",
+      "$API_TOKEN",
+      "${API_TOKEN:-dev}",
+      "${API_TOKEN:+alt}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?::?[-+][^}]*)?\\})",
+     "allowed_in": "값 안",
+     "resolved_when": "dotenv-expand expand() 호출 시 (Vite, Next.js는 자동)",
+     "name_shape": "환경변수 이름",
+     "quoting": "`\\$`로 이스케이프 (Vite/Next.js 문서)",
+     "pitfalls": [
+      "plain `dotenv`(motdotla) 단독은 확장 안 함: README가 확장/명령 치환은 dotenvx 사용하라고 함",
+      "Vite는 뒤에 정의된 변수도 확장(역순) 허용, compose/셸은 불가",
+      "`\\$API_TOKEN`은 리터럴"
+     ],
+     "sources": [
+      "https://github.com/motdotla/dotenv-expand/blob/master/README.md#L138-L146",
+      "https://github.com/motdotla/dotenv/blob/master/README.md#L214-L245",
+      "https://github.com/vitejs/vite/blob/main/docs/guide/env-and-mode.md#L91-L117",
+      "https://nextjs.org/docs/app/guides/environment-variables#referencing-other-variables"
+     ],
+     "reader": "dotenv-expand / dotenvx / Vite / Next.js",
+     "not_forms": [
+      "\\$API_TOKEN"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "dotenv_command_substitution",
+     "forms": [
+      "$(op read op://prod/api/token)",
+      "$(cat /run/secrets/api_token)"
+     ],
+     "regex": "\\$\\([^()]+\\)",
+     "allowed_in": "따옴표 없음/큰따옴표 값",
+     "resolved_when": "dotenvx run, Ruby dotenv 로드 시 (명령 실행)",
+     "name_shape": "셸 명령",
+     "quoting": "작은따옴표면 리터럴 (Ruby dotenv)",
+     "pitfalls": [
+      "compose, python-dotenv, plain dotenv는 `$(...)`를 실행하지 않음 (compose에선 `$(` 는 리터럴)"
+     ],
+     "sources": [
+      "https://github.com/motdotla/dotenv/blob/master/README.md#L236-L245",
+      "https://github.com/bkeepers/dotenv/blob/main/README.md#L209-L228"
+     ],
+     "reader": "dotenvx, Ruby dotenv",
+     "kind": "reference"
+    },
+    {
+     "id": "ruby_dotenv_substitution",
+     "forms": [
+      "${API_TOKEN}",
+      "$API_TOKEN"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})",
+     "allowed_in": "따옴표 없음/큰따옴표 값",
+     "resolved_when": "Dotenv.load 시",
+     "name_shape": "환경변수 이름",
+     "quoting": "작은따옴표 값은 리터럴 (`PASSWORD='pas$word'`)",
+     "pitfalls": [
+      "기본값 `:-` 형식은 README에 없음"
+     ],
+     "sources": [
+      "https://github.com/bkeepers/dotenv/blob/main/README.md#L217-L228"
+     ],
+     "reader": "Ruby dotenv",
+     "kind": "reference"
+    },
+    {
+     "id": "onepassword_secret_reference",
+     "forms": [
+      "op://prod/stripe/api_key",
+      "op://app-dev/db/password",
+      "op://development/GitHub/credentials/personal_token",
+      "op://$APP_ENV/mysql/password",
+      "op://prod/github/one-time password?attribute=otp"
+     ],
+     "regex": "op://[^/\\s\\\"']+/[^/\\s\\\"']+(?:/[^/\\s\\\"']+)?/[^/\\\"'?\\n]+(?:\\?[A-Za-z_-]+=[A-Za-z0-9_-]+)?",
+     "allowed_in": "값 전체 (op run이 값이 secret reference인 변수를 치환)",
+     "resolved_when": "`op run --env-file=...` / `op inject` 실행 시",
+     "name_shape": "`op://<vault>/<item>/[<section>/]<field>`; 이름 또는 ID, 공백 포함 가능 (따옴표 필요), `?attribute=` 쿼리",
+     "quoting": "공백 있으면 큰따옴표",
+     "pitfalls": [
+      "op 없이 읽으면 그냥 문자열 `op://...`",
+      "op 파서는 `$VAR`/`${VAR}`도 치환 (vault 이름에 사용 가능)"
+     ],
+     "sources": [
+      "https://developer.1password.com/docs/cli/secret-references/",
+      "https://developer.1password.com/docs/cli/secrets-environment-variables/"
+     ],
+     "reader": "1Password CLI",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host dotenv: `GROUP_KEY=value` 줄. 위 형식 모두 이 줄 값으로 자연스러움"
+  },
+  "`docker-compose.yml`": {
+   "section_no": 2,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_compose"
+    ]
+   },
+   "readers": [
+    "docker compose (compose-go)",
+    "docker stack deploy (swarm)"
+   ],
+   "syntaxes": [
+    {
+     "id": "compose_interpolation",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "${API_TOKEN:-dev}",
+      "${API_TOKEN-dev}",
+      "${API_TOKEN:?API_TOKEN is required}",
+      "${API_TOKEN?unset}",
+      "${API_TOKEN:+set}",
+      "${API_TOKEN+set}",
+      "${API_TOKEN:-${FALLBACK_TOKEN}}",
+      "${API_TOKEN:-${FALLBACK_TOKEN:-dev}}",
+      "${API_TOKEN?$FOO}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?::?[-+?](?:[^{}]|\\$\\{[^{}]*\\})*)?\\})",
+     "allowed_in": "모든 YAML 값(문자열 안 일부 포함, 최상위 x- 확장 필드 포함). key는 대상 아님 (labels/environment는 리스트 `KEY=VAL` 형식일 때만 key 부분도 치환)",
+     "resolved_when": "docker compose가 파일 로드 시 (머지 전, 파일별)",
+     "name_shape": "`[_a-z][_a-z0-9]*` 대소문자 무시. 보통 대문자+`_`",
+     "quoting": "따옴표 없음/큰따옴표/작은따옴표 모두 YAML 값이면 치환됨 (YAML 따옴표는 compose 치환과 무관)",
+     "pitfalls": [
+      "`$$`는 리터럴 `$` (치환 안 됨): `$$API_TOKEN`은 참조 아님",
+      "`${VAR/foo/bar}` 등 다른 bash 확장은 미지원(오류)",
+      "`${{ secrets.X }}`(GitHub Actions)는 compose 문법 아님 → invalid template 오류",
+      "미설정 변수는 경고 후 빈 문자열"
+     ],
+     "sources": [
+      "https://github.com/compose-spec/compose-spec/blob/main/12-interpolation.md",
+      "https://github.com/docker/docs/blob/main/content/manuals/compose/how-tos/environment-variables/variable-interpolation.md#L40-L56",
+      "https://github.com/compose-spec/compose-go/blob/main/template/template.go#L30-L48",
+      "https://github.com/compose-spec/compose-go/blob/main/interpolation/interpolation.go#L54-L77"
+     ],
+     "reader": "docker compose (compose-go)",
+     "not_forms": [
+      "$$API_TOKEN",
+      "${{ secrets.API_TOKEN }}",
+      "$(API_TOKEN)",
+      "%API_TOKEN%"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "compose_secret_mount_path",
+     "forms": [
+      "/run/secrets/db_password",
+      "/run/secrets/api_token"
+     ],
+     "regex": "/run/secrets/[A-Za-z0-9][A-Za-z0-9._-]*",
+     "allowed_in": "services.*.environment 의 `*_FILE` 값 (이미지 규약), command/healthcheck 문자열",
+     "resolved_when": "컨테이너 시작 후 앱/이미지 entrypoint가 파일 읽음",
+     "name_shape": "secret 이름 (services.*.secrets의 source/target)",
+     "quoting": "평문 경로",
+     "pitfalls": [
+      "`_FILE` 접미사 읽기는 compose가 아니라 이미지(mysql/postgres 등 공식 이미지)의 규약",
+      "Windows 컨테이너는 기본 경로 없음"
+     ],
+     "sources": [
+      "https://github.com/compose-spec/compose-spec/blob/main/spec.md#L2115-L2152",
+      "https://github.com/docker/docs/blob/main/content/manuals/compose/how-tos/use-secrets.md#L50-L96"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "compose_secret_source_env_name",
+     "forms": [
+      "OAUTH_TOKEN",
+      "API_TOKEN"
+     ],
+     "regex": "[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "top-level `secrets.<name>.environment` / `configs.<name>.environment` 값만",
+     "resolved_when": "compose up 시 해당 환경변수 값으로 secret 생성",
+     "name_shape": "환경변수 이름 (값 아님)",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "이 key 밖에서는 그냥 문자열",
+      "`secrets.<name>.file`은 경로 참조, `external: true`+`name:`은 플랫폼 secret 이름 참조"
+     ],
+     "sources": [
+      "https://github.com/compose-spec/compose-spec/blob/main/09-secrets.md"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    },
+    {
+     "id": "compose_secret_source_file",
+     "forms": [
+      "./secrets/api_token.txt",
+      "./server.cert"
+     ],
+     "regex": "(?:\\.{1,2}/|/|~/)[^\\s\\\"']+",
+     "allowed_in": "top-level `secrets.<name>.file`, `configs.<name>.file`, `services.*.env_file`",
+     "resolved_when": "compose up 시 파일 내용 로드",
+     "name_shape": "상대/절대 경로",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "경로 문자열이 일반 key 값으로 오면 참조가 아니라 그냥 경로"
+     ],
+     "sources": [
+      "https://github.com/compose-spec/compose-spec/blob/main/09-secrets.md",
+      "https://github.com/compose-spec/compose-spec/blob/main/spec.md#L1362-L1390"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    }
+   ],
+   "host_note": "생성기 host yaml_compose: 최상위 `x-<group>:` 확장 필드. compose-go는 최상위 key 전부(x- 포함)를 치환함 (interpolation.go Interpolate가 config 전체 순회)"
+  },
+  "`Dockerfile`": {
+   "section_no": 3,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "dockerfile"
+    ],
+    "host_styles": [
+     "dockerfile"
+    ]
+   },
+   "readers": [
+    "BuildKit / docker build (Dockerfile frontend)",
+    "RUN/CMD/ENTRYPOINT shell form은 /bin/sh"
+   ],
+   "syntaxes": [
+    {
+     "id": "dockerfile_env_replacement",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "${API_TOKEN:-dev}",
+      "${API_TOKEN-dev}",
+      "${API_TOKEN:+set}",
+      "${API_TOKEN+set}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?::?[-+](?:[^{}]|\\$\\{[^{}]*\\})*)?\\})",
+     "allowed_in": "ADD, COPY, ENV, EXPOSE, FROM, LABEL, STOPSIGNAL, USER, VOLUME, WORKDIR, ONBUILD 인자 (ARG/ENV로 정의된 변수)",
+     "resolved_when": "빌드 시 builder가 치환",
+     "name_shape": "ARG/ENV 이름",
+     "quoting": "`\\$foo` / `\\${foo}`는 리터럴",
+     "pitfalls": [
+      "RUN/CMD/ENTRYPOINT의 `$VAR`는 builder가 아니라 셸이 치환 (exec form JSON 배열은 셸 없음 → 리터럴)",
+      "`${var#pat}` `${var%pat}` `${var/a/b}` 등은 dockerfile-upstream:master 전용",
+      "ARG로 받은 비밀값은 docker history에 남음 (참조여도 값이 남는 경로)"
+     ],
+     "sources": [
+      "https://docs.docker.com/reference/dockerfile/#environment-replacement"
+     ],
+     "not_forms": [
+      "\\$API_TOKEN"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "dockerfile_secret_mount",
+     "forms": [
+      "--mount=type=secret,id=api_token",
+      "--mount=type=secret,id=aws,target=/root/.aws/credentials",
+      "--mount=type=secret,id=API_KEY,env=API_KEY",
+      "--mount=type=secret,id=npmrc,required=true"
+     ],
+     "regex": "--mount=type=secret(?:,(?:id|target|dst|destination|env|required|mode|uid|gid)=[^,\\s]+)+",
+     "allowed_in": "`RUN` 명령의 플래그만",
+     "resolved_when": "빌드 중 해당 RUN 단계에만 파일/환경변수로 주입",
+     "name_shape": "secret id (기본은 target basename)",
+     "quoting": "따옴표 없음",
+     "pitfalls": [
+      "기본 마운트 경로는 `/run/secrets/<id>`",
+      "공급은 `docker build --secret id=...,src=|env=` (Dockerfile 밖)"
+     ],
+     "sources": [
+      "https://docs.docker.com/reference/dockerfile/#run---mounttypesecret"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "dockerfile_secret_path",
+     "forms": [
+      "/run/secrets/api_token",
+      "$(cat /run/secrets/npm_token)"
+     ],
+     "regex": "(?:\\$\\(cat )?/run/secrets/[A-Za-z0-9._-]+\\)?",
+     "allowed_in": "secret mount를 둔 RUN 셸 명령 안",
+     "resolved_when": "빌드 RUN 실행 시",
+     "name_shape": "secret id",
+     "quoting": "셸 인용 규칙",
+     "pitfalls": [
+      "ENV 값에 `/run/secrets/x` 경로를 넣으면 그냥 경로 문자열"
+     ],
+     "sources": [
+      "https://docs.docker.com/reference/dockerfile/#run---mounttypesecret"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host dockerfile: `ENV NAME=value`/`ENV NAME value`/`ARG NAME=value`. ENV 값의 `${OTHER}`는 builder가 치환 (ENV는 지원 목록에 있음). ARG 기본값 치환은 문서 목록에 없음"
+  },
+  "`~/.docker/config.json`": {
+   "section_no": 4,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Docker CLI (cli/config/configfile)",
+    "credential helpers docker-credential-*"
+   ],
+   "syntaxes": [
+    {
+     "id": "docker_creds_store",
+     "forms": [
+      "osxkeychain",
+      "desktop",
+      "secretservice",
+      "pass",
+      "wincred",
+      "ecr-login",
+      "gcloud"
+     ],
+     "regex": "[a-z0-9][a-z0-9._-]*",
+     "allowed_in": "`credsStore` 값, `credHelpers.<registry>` 값만",
+     "resolved_when": "docker login/pull 시 `docker-credential-<값>` 실행",
+     "name_shape": "helper 실행 파일 접미사 (`docker-credential-` 뒤 부분)",
+     "quoting": "JSON 문자열",
+     "pitfalls": [
+      "config.json은 json.Decode만 하고 `${VAR}` 같은 치환을 하지 않음 → `\"auth\": \"${DOCKER_AUTH}\"`는 리터럴(base64 디코드 실패)",
+      "DOCKER_AUTH_CONFIG 환경변수는 파일 밖 (같은 JSON 형식)"
+     ],
+     "sources": [
+      "https://github.com/docker/cli/blob/master/docs/reference/commandline/login.md#credential-stores",
+      "https://github.com/docker/cli/blob/master/cli/config/configfile/file.go#L62-L63",
+      "https://github.com/docker/cli/blob/master/cli/config/configfile/file.go#L127-L140",
+      "https://github.com/docker/cli/blob/master/cli/config/configfile/file.go#L318-L335"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    }
+   ],
+   "host_note": "생성기 host json: 최상위에 임의 객체 추가. Docker CLI는 알 수 없는 key 무시, 치환 없음 → 참조 문법은 credsStore/credHelpers 값뿐"
+  },
+  "Kubernetes Secret 매니페스트": {
+   "section_no": 5,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_k8s"
+    ]
+   },
+   "readers": [
+    "kube-apiserver / kubectl apply (치환 없음)",
+    "kubelet (Pod env 확장)",
+    "argocd-vault-plugin (선택)",
+    "helm-secrets/vals (선택)"
+   ],
+   "syntaxes": [
+    {
+     "id": "k8s_dependent_env_var",
+     "forms": [
+      "$(API_TOKEN)",
+      "$(DB_PASSWORD)"
+     ],
+     "regex": "\\$\\([A-Za-z_][A-Za-z0-9_.-]*\\)",
+     "allowed_in": "Pod/Deployment 컨테이너 `env[].value`, `command[]`, `args[]`만",
+     "resolved_when": "kubelet이 컨테이너 생성 시 (앞서 정의된 env 기준)",
+     "name_shape": "환경변수 이름",
+     "quoting": "YAML 문자열",
+     "pitfalls": [
+      "`$$(VAR)`는 리터럴 `$(VAR)`",
+      "Secret/ConfigMap `data`/`stringData` 값에서는 확장 안 됨 (리터럴)",
+      "`${VAR}`/`$VAR`는 k8s가 확장 안 함 (셸 command일 때만 셸이 확장)",
+      "해석 못 하면 그대로 남음"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2768-L2778",
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L3256-L3277",
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/tasks/inject-data-application/define-interdependent-environment-variables.md"
+     ],
+     "not_forms": [
+      "$$(API_TOKEN)",
+      "${API_TOKEN}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "k8s_secret_key_ref",
+     "forms": [
+      "valueFrom: {secretKeyRef: {name: app-secrets, key: api-token}}",
+      "secretKeyRef: {name: db, key: password, optional: true}",
+      "envFrom: [{secretRef: {name: app-secrets}}]",
+      "valueFrom: {configMapKeyRef: {name: app-config, key: api-url}}"
+     ],
+     "regex": "(?:valueFrom: \\{(?:secret|configMap)KeyRef: \\{name: [a-z0-9.-]+, key: [-._A-Za-z0-9]+(?:, optional: (?:true|false))?\\}\\}|(?:secret|configMap)KeyRef: \\{name: [a-z0-9.-]+, key: [-._A-Za-z0-9]+(?:, optional: (?:true|false))?\\}|envFrom: \\[\\{(?:secret|configMap)Ref: \\{name: [a-z0-9.-]+\\}\\}\\])",
+     "allowed_in": "컨테이너 `env[].valueFrom` / `envFrom[]` (구조로 표현, 문자열 값 아님)",
+     "resolved_when": "kubelet이 Pod 시작 시",
+     "name_shape": "Secret 이름: DNS subdomain (소문자, `-`, `.`); key: `[-._a-zA-Z0-9]+`",
+     "quoting": "YAML 매핑 (flow/block 둘 다)",
+     "pitfalls": [
+      "`valueFrom`과 `value`는 동시 사용 불가",
+      "Secret 매니페스트 자체 안에는 이런 참조가 없음 (Pod 쪽 문법)",
+      "fileKeyRef는 EnvFiles feature gate 필요"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2784-L2806",
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2874-L2920",
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/tasks/inject-data-application/distribute-credentials-secure.md"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "argocd_vault_plugin_placeholder",
+     "forms": [
+      "<api-token>",
+      "<path:secret/data/app#api_token>",
+      "<path:secret/data/app#api_token#3>",
+      "<path:secrets/data/my-db#username | base64encode>"
+     ],
+     "regex": "<(?:path:[^#<>\\s]+#[^#<>\\s|]+(?:#[^#<>\\s|]+)?|[A-Za-z0-9_.-]+)(?: \\| (?:base64encode|base64decode|jsonPath [^|>]+|jsonParse|yamlParse|indent\\([0-9]+\\)|sha256sum))*>",
+     "allowed_in": "매니페스트의 어떤 문자열 값 (Secret stringData 등)",
+     "resolved_when": "ArgoCD 동기화 때 argocd-vault-plugin이 치환",
+     "name_shape": "generic은 vault key 이름 + `avp.kubernetes.io/path` 주석, inline은 `path:<경로>#<key>[#<version>]`",
+     "quoting": "YAML에서 `<`로 시작해도 plain 가능, 보통 따옴표",
+     "pitfalls": [
+      "kubectl apply 직접이면 리터럴 `<api-token>` 문자열이 Secret에 들어감",
+      "plugin이 쓰일 때만 참조"
+     ],
+     "sources": [
+      "https://github.com/argoproj-labs/argocd-vault-plugin/blob/main/docs/howitworks.md#types-of-placeholders"
+     ],
+     "reader": "argocd-vault-plugin",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_k8s: 추가 문서 `kind: Secret` stringData / `kind: ConfigMap` data. 이 위치에서 `$(VAR)`·`${VAR}`는 확장 안 되는 리터럴. 참조로 해석되는 것은 AVP `<...>`/vals `ref+` 같은 도구 전처리뿐. 같은 파일의 Deployment `env`에 secretKeyRef/`$(VAR)`를 넣는 편이 문법상 진짜 참조"
+  },
+  "Kubernetes ConfigMap": {
+   "section_no": 6,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_k8s"
+    ]
+   },
+   "readers": [
+    "kube-apiserver / kubectl apply (치환 없음)",
+    "kubelet (Pod env 확장)",
+    "argocd-vault-plugin (선택)"
+   ],
+   "syntaxes": [
+    {
+     "id": "k8s_dependent_env_var",
+     "forms": [
+      "$(API_TOKEN)",
+      "$(DB_PASSWORD)"
+     ],
+     "regex": "\\$\\([A-Za-z_][A-Za-z0-9_.-]*\\)",
+     "allowed_in": "Pod/Deployment 컨테이너 `env[].value`, `command[]`, `args[]`만",
+     "resolved_when": "kubelet이 컨테이너 생성 시 (앞서 정의된 env 기준)",
+     "name_shape": "환경변수 이름",
+     "quoting": "YAML 문자열",
+     "pitfalls": [
+      "`$$(VAR)`는 리터럴 `$(VAR)`",
+      "Secret/ConfigMap `data`/`stringData` 값에서는 확장 안 됨 (리터럴)",
+      "`${VAR}`/`$VAR`는 k8s가 확장 안 함 (셸 command일 때만 셸이 확장)",
+      "해석 못 하면 그대로 남음"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2768-L2778",
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L3256-L3277",
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/tasks/inject-data-application/define-interdependent-environment-variables.md"
+     ],
+     "not_forms": [
+      "$$(API_TOKEN)",
+      "${API_TOKEN}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "k8s_secret_key_ref",
+     "forms": [
+      "valueFrom: {secretKeyRef: {name: app-secrets, key: api-token}}",
+      "secretKeyRef: {name: db, key: password, optional: true}",
+      "envFrom: [{secretRef: {name: app-secrets}}]",
+      "valueFrom: {configMapKeyRef: {name: app-config, key: api-url}}"
+     ],
+     "regex": "(?:valueFrom: \\{(?:secret|configMap)KeyRef: \\{name: [a-z0-9.-]+, key: [-._A-Za-z0-9]+(?:, optional: (?:true|false))?\\}\\}|(?:secret|configMap)KeyRef: \\{name: [a-z0-9.-]+, key: [-._A-Za-z0-9]+(?:, optional: (?:true|false))?\\}|envFrom: \\[\\{(?:secret|configMap)Ref: \\{name: [a-z0-9.-]+\\}\\}\\])",
+     "allowed_in": "컨테이너 `env[].valueFrom` / `envFrom[]` (구조로 표현, 문자열 값 아님)",
+     "resolved_when": "kubelet이 Pod 시작 시",
+     "name_shape": "Secret 이름: DNS subdomain (소문자, `-`, `.`); key: `[-._a-zA-Z0-9]+`",
+     "quoting": "YAML 매핑 (flow/block 둘 다)",
+     "pitfalls": [
+      "`valueFrom`과 `value`는 동시 사용 불가",
+      "Secret 매니페스트 자체 안에는 이런 참조가 없음 (Pod 쪽 문법)",
+      "fileKeyRef는 EnvFiles feature gate 필요"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2784-L2806",
+      "https://github.com/kubernetes/api/blob/master/core/v1/types.go#L2874-L2920",
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/tasks/inject-data-application/distribute-credentials-secure.md"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "argocd_vault_plugin_placeholder",
+     "forms": [
+      "<api-token>",
+      "<path:secret/data/app#api_token>",
+      "<path:secret/data/app#api_token#3>",
+      "<path:secrets/data/my-db#username | base64encode>"
+     ],
+     "regex": "<(?:path:[^#<>\\s]+#[^#<>\\s|]+(?:#[^#<>\\s|]+)?|[A-Za-z0-9_.-]+)(?: \\| (?:base64encode|base64decode|jsonPath [^|>]+|jsonParse|yamlParse|indent\\([0-9]+\\)|sha256sum))*>",
+     "allowed_in": "매니페스트의 어떤 문자열 값 (Secret stringData 등)",
+     "resolved_when": "ArgoCD 동기화 때 argocd-vault-plugin이 치환",
+     "name_shape": "generic은 vault key 이름 + `avp.kubernetes.io/path` 주석, inline은 `path:<경로>#<key>[#<version>]`",
+     "quoting": "YAML에서 `<`로 시작해도 plain 가능, 보통 따옴표",
+     "pitfalls": [
+      "kubectl apply 직접이면 리터럴 `<api-token>` 문자열이 Secret에 들어감",
+      "plugin이 쓰일 때만 참조"
+     ],
+     "sources": [
+      "https://github.com/argoproj-labs/argocd-vault-plugin/blob/main/docs/howitworks.md#types-of-placeholders"
+     ],
+     "reader": "argocd-vault-plugin",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "ConfigMap data 값은 리터럴. `$(VAR)`는 Pod env/command/args에서만 확장"
+  },
+  "`~/.kube/config`": {
+   "section_no": 7,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_kubeconfig"
+    ]
+   },
+   "readers": [
+    "kubectl / client-go clientcmd"
+   ],
+   "syntaxes": [
+    {
+     "id": "kubeconfig_file_refs",
+     "forms": [
+      "/var/run/secrets/kubernetes.io/serviceaccount/token",
+      "/home/dev/.kube/certs/dev.key",
+      "certs/client.key"
+     ],
+     "regex": "(?:/|~/|\\.{1,2}/)[A-Za-z0-9._/-]+|[A-Za-z0-9._-]+/[A-Za-z0-9._/-]+",
+     "allowed_in": "`users[].user.tokenFile`, `client-key`, `client-certificate`, `clusters[].cluster.certificate-authority`",
+     "resolved_when": "kubectl 실행 시 파일 읽음 (tokenFile은 주기적 재읽기)",
+     "name_shape": "파일 경로",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "kubeconfig 값에는 `${VAR}` 확장이 정의돼 있지 않음 (types.go 필드는 literal string) → `token: ${K8S_TOKEN}`은 리터럴 토큰"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/client-go/blob/master/tools/clientcmd/api/v1/types.go#L113-L131"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    },
+    {
+     "id": "kubeconfig_exec_plugin",
+     "forms": [
+      "exec: {apiVersion: client.authentication.k8s.io/v1, command: aws, args: [eks, get-token, --cluster-name, prod]}",
+      "exec: {apiVersion: client.authentication.k8s.io/v1beta1, command: gke-gcloud-auth-plugin}"
+     ],
+     "regex": "exec: \\{apiVersion: client\\.authentication\\.k8s\\.io/v1(?:beta1)?, command: [^,}]+(?:, args: \\[[^\\]]*\\])?(?:, env: \\[[^\\]]*\\])?\\}",
+     "allowed_in": "`users[].user.exec` (command/args/env)",
+     "resolved_when": "kubectl 요청 시 명령 실행, stdout ExecCredential의 토큰 사용",
+     "name_shape": "실행 파일 이름/경로",
+     "quoting": "YAML 매핑",
+     "pitfalls": [
+      "`auth-provider`(oidc/gcp)는 구형, config 맵 안 값은 실제 토큰일 수 있음"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/client-go/blob/master/tools/clientcmd/api/v1/types.go#L205-L230",
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/reference/access-authn-authz/authentication.md#client-go-credential-plugins"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_kubeconfig: `extensions[].extension` 맵. extension은 runtime.RawExtension(types.go L198-L203)으로 보관만 함 → 참조 해석 없음"
+  },
+  "Helm `values.yaml`": {
+   "section_no": 8,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "helm (values는 평문 YAML)",
+    "chart 템플릿의 `tpl` 함수",
+    "helm-secrets / vals (선택)",
+    "helmfile (values.yaml.gotmpl 일 때만)"
+   ],
+   "syntaxes": [
+    {
+     "id": "helm_tpl_string_in_values",
+     "forms": [
+      "{{ .Release.Name }}-db",
+      "{{ .Values.global.secretName }}",
+      "{{ include \"app.fullname\" . }}-secret"
+     ],
+     "regex": "[^{}]*\\{\\{-? *(?:\\.[A-Za-z][\\w.]*|include \\\"[^\\\"]+\\\" \\.|tpl [^}]+) *-?\\}\\}[^{}]*",
+     "allowed_in": "chart가 `tpl`로 렌더하는 값만 (예: bitnami `existingSecret`, `extraEnvVars`)",
+     "resolved_when": "helm template/install 시 tpl 호출 위치에서",
+     "name_shape": "Go template 경로 `.Values.*`, `.Release.*`",
+     "quoting": "`{`로 시작하므로 YAML에서 반드시 따옴표",
+     "pitfalls": [
+      "values.yaml 자체는 템플릿이 아님: tpl 안 쓰는 key의 `{{ }}`는 리터럴 문자열",
+      "`{{ }}` 앞이 따옴표 없으면 YAML flow mapping으로 파싱 오류"
+     ],
+     "sources": [
+      "https://helm.sh/docs/chart_template_guide/values_files/",
+      "https://helm.sh/docs/howto/charts_tips_and_tricks/#using-the-tpl-function",
+      "https://github.com/ansible/ansible-documentation/blob/devel/docs/docsite/rst/reference_appendices/YAMLSyntax.rst#L215-L220"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "helm_existing_secret_name",
+     "forms": [
+      "existingSecret: app-postgresql",
+      "secretKeys: {adminPasswordKey: postgres-password}"
+     ],
+     "regex": "(?:existingSecret: [a-z0-9][a-z0-9.-]*|secretKeys: \\{[A-Za-z]+Key: [-._A-Za-z0-9]+\\})",
+     "allowed_in": "chart가 정의한 key (bitnami `auth.existingSecret`, `auth.secretKeys.*`)",
+     "resolved_when": "chart 템플릿이 secretKeyRef로 변환, Pod 시작 시 kubelet",
+     "name_shape": "Secret 이름(DNS subdomain) / Secret 안 key 이름",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "chart마다 key 이름이 다름 (공식 규약 아님)"
+     ],
+     "sources": [
+      "https://github.com/bitnami/charts/blob/main/bitnami/postgresql/values.yaml"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    },
+    {
+     "id": "vals_ref",
+     "forms": [
+      "ref+vault://secret/data/app#/api_token",
+      "ref+awsssm://prod/app/api_token",
+      "ref+awssecrets://myteam/mydoc#/foo/bar",
+      "ref+gcpsecrets://my-project/api-token",
+      "ref+azurekeyvault://my-vault/api-token",
+      "ref+sops://secrets.enc.yaml#/api_token",
+      "ref+file://./token.txt",
+      "ref+envsubst://$API_TOKEN",
+      "secretref+vault://secret/data/app#/api_token"
+     ],
+     "regex": "(?:secret)?ref\\+[a-z0-9]+://[^+\\n \\\"',]*[^+\\n \\\",]\\+?",
+     "allowed_in": "값 문자열 안 어디든 (값 위치)",
+     "resolved_when": "helm-secrets(--backend vals / --evaluate-templates) 또는 vals eval 실행 시",
+     "name_shape": "`ref+BACKEND://PATH[?PARAMS][#FRAGMENT][+]`; backend: vault, awsssm, awssecrets, s3, gcs, gcpsecrets, azurekeyvault, sops, file, envsubst, op, doppler, k8s, tfstate 등",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "helm 단독이면 리터럴 문자열",
+      "끝 `+`는 문자열 중간 삽입용 종료 표시"
+     ],
+     "sources": [
+      "https://github.com/helmfile/vals/blob/main/README.md#expression-syntax",
+      "https://github.com/helmfile/vals/blob/main/pkg/expansion/expand_match.go#L16",
+      "https://github.com/jkroepke/helm-secrets/blob/main/README.md#cloud-support"
+     ],
+     "reader": "vals / helm-secrets / helmfile",
+     "kind": "reference"
+    },
+    {
+     "id": "helm_secrets_protocol",
+     "forms": [
+      "secrets://secrets.yaml",
+      "secrets+gpg-import://key.asc?secrets.yaml"
+     ],
+     "regex": "secrets(?:\\+[a-z-]+)?://[^\\s]+",
+     "allowed_in": "helm `-f`/`--values` 인자 (values 파일 안 값 아님)",
+     "resolved_when": "helm downloader plugin이 sops로 복호화",
+     "name_shape": "values 파일 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "values.yaml 안 값으로 쓰면 의미 없음 (명령행 문법)"
+     ],
+     "sources": [
+      "https://github.com/jkroepke/helm-secrets/blob/main/README.md#decrypt-secrets-via-protocol-handler"
+     ],
+     "reader": "helm-secrets",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 `<group>:` 맵. chart가 참조하지 않는 key라 tpl도 적용 안 됨 → `{{ }}`/`ref+`는 리터럴이지만 실제 values 파일에서 흔한 모양"
+  },
+  "`kustomization.yaml`": {
+   "section_no": 9,
+   "group": "컨테이너 / 오케스트레이션",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "kustomize / kubectl -k"
+   ],
+   "syntaxes": [
+    {
+     "id": "kustomize_generator_file_ref",
+     "forms": [
+      "files: [api-token.txt]",
+      "files: [token=secrets/api-token.txt]",
+      "envs: [secrets.env]",
+      "env: secrets.env"
+     ],
+     "regex": "(?:files: \\[(?:[A-Za-z0-9._-]+=)?[^\\]=\\s]+\\]|envs: \\[[^\\]\\s]+\\]|env: [^\\s]+)",
+     "allowed_in": "`secretGenerator[]`/`configMapGenerator[]`의 `files`, `envs`, `env`",
+     "resolved_when": "kustomize build 시 파일 읽어 Secret 생성",
+     "name_shape": "`[key=]경로` (kustomization 디렉터리 기준)",
+     "quoting": "YAML 리스트",
+     "pitfalls": [
+      "`literals: [k=v]`는 평문 값 (참조 아님)",
+      "kustomization.yaml 값에는 `${VAR}` 치환 없음"
+     ],
+     "sources": [
+      "https://github.com/kubernetes/website/blob/main/content/en/docs/tasks/manage-kubernetes-objects/kustomization.md#secretgenerator"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "kustomize_var_ref",
+     "forms": [
+      "$(MYSQL_SERVICE)",
+      "$(WORDPRESS_SERVICE)"
+     ],
+     "regex": "\\$\\([A-Za-z_][A-Za-z0-9_]*\\)",
+     "allowed_in": "리소스의 container command/args/env value 등 varReference 필드 (kustomization.yaml 값 자체 아님)",
+     "resolved_when": "kustomize build 시 `vars[]`(objref/fieldref) 값으로 치환",
+     "name_shape": "var 이름",
+     "quoting": "YAML 문자열",
+     "pitfalls": [
+      "`vars`는 deprecated, `replacements` 권장",
+      "치환 안 되면 kubelet의 `$(VAR)` 확장과 같은 모양으로 남음"
+     ],
+     "sources": [
+      "https://github.com/kubernetes-sigs/kustomize/blob/master/api/types/var.go#L15-L33",
+      "https://github.com/kubernetes-sigs/kustomize/blob/master/examples/wordpress/README.md"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 key. 참조 모양은 generator 항목(files/envs)과 리소스의 varReference 필드에서만 의미"
+  },
+  "`*.tf`": {
+   "section_no": 10,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "hcl"
+    ],
+    "host_styles": [
+     "hcl_locals"
+    ]
+   },
+   "readers": [
+    "terraform / OpenTofu (HCL native syntax)"
+   ],
+   "syntaxes": [
+    {
+     "id": "tf_expression_reference",
+     "forms": [
+      "var.api_key",
+      "local.api_token",
+      "var.secrets[\"stripe\"]",
+      "data.aws_secretsmanager_secret_version.app.secret_string",
+      "data.aws_ssm_parameter.api_key.value",
+      "data.vault_kv_secret_v2.app.data[\"api_token\"]",
+      "ephemeral.aws_secretsmanager_secret_version.db_password.secret_string",
+      "module.secrets.api_token",
+      "jsondecode(data.aws_secretsmanager_secret_version.app.secret_string)[\"key1\"]",
+      "file(\"${path.module}/token.txt\")"
+     ],
+     "regex": "(?:var|local)\\.[A-Za-z_][A-Za-z0-9_-]*(?:\\.[A-Za-z_][A-Za-z0-9_-]*|\\[\\\"[^\\\"]+\\\"\\])*|(?:data|ephemeral)\\.[a-z][a-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_-]*\\.[a-z_][a-z0-9_]*(?:\\[\\\"[^\\\"]+\\\"\\])?|module\\.[A-Za-z_][A-Za-z0-9_-]*\\.[A-Za-z_][A-Za-z0-9_]*|jsondecode\\(data\\.[a-z][a-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_-]*\\.secret_string\\)\\[\\\"[^\\\"]+\\\"\\]|file\\(\\\"[^\\\"]+\\\"\\)",
+     "allowed_in": "인자 값 위치 (따옴표 없는 표현식). locals/resource/provider/module/output 블록 어디든",
+     "resolved_when": "plan/apply 시 평가 (data는 refresh/plan 때 provider가 조회, ephemeral은 state에 안 남음)",
+     "name_shape": "이름: 문자/숫자/`_`/`-`, 숫자로 시작 불가. data/ephemeral: `<TYPE>.<NAME>.<ATTR>`",
+     "quoting": "따옴표 밖에 써야 표현식. `\"var.api_key\"`는 리터럴 문자열",
+     "pitfalls": [
+      "`\"var.x\"`(따옴표 안, `${}` 없이)는 그냥 문자열",
+      "`env(\"X\")`, `${env.X}`는 Terraform에 없음 (Packer 함수/다른 도구); 환경변수는 TF_VAR_<name>으로 변수에 주입"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/terraform/language/expressions/references",
+      "https://developer.hashicorp.com/terraform/language/values/variables",
+      "https://github.com/hashicorp/terraform-provider-aws/blob/main/website/docs/d/secretsmanager_secret_version.html.markdown#L40",
+      "https://github.com/hashicorp/terraform-provider-aws/blob/main/website/docs/d/ssm_parameter.html.markdown",
+      "https://github.com/hashicorp/terraform-provider-vault/blob/main/website/docs/d/kv_secret_v2.html.md#L80",
+      "https://developer.hashicorp.com/terraform/language/resources/ephemeral",
+      "https://developer.hashicorp.com/terraform/language/functions/file"
+     ],
+     "not_forms": [
+      "\"var.api_key\"",
+      "env(\"API_KEY\")",
+      "${env.API_KEY}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "tf_string_interpolation",
+     "forms": [
+      "\"${var.api_key}\"",
+      "\"Bearer ${var.api_token}\"",
+      "\"${data.aws_ssm_parameter.api_key.value}\"",
+      "\"${local.secrets.stripe}\""
+     ],
+     "regex": "\\\"[^\\\"$]*\\$\\{(?:var|local|data|module|ephemeral)\\.[^{}\\\"]+\\}[^\\\"]*\\\"",
+     "allowed_in": "따옴표 문자열과 heredoc 안",
+     "resolved_when": "plan/apply 시",
+     "name_shape": "위 표현식과 동일",
+     "quoting": "`$${`는 리터럴 `${`, `%%{`는 리터럴 `%{`",
+     "pitfalls": [
+      "`\"$${var.api_key}\"`는 참조 아님",
+      "`$VAR`(중괄호 없음)는 HCL에서 리터럴"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/terraform/language/expressions/strings#interpolation",
+      "https://developer.hashicorp.com/terraform/language/expressions/strings#escape-sequences"
+     ],
+     "not_forms": [
+      "\"$${var.api_key}\"",
+      "\"$API_KEY\""
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host hcl_locals: `locals { group = { key = \"v\" } }`. locals 값에는 var./data./함수 표현식 모두 가능 → `key = var.api_key`는 실제로 해석되는 참조"
+  },
+  "`terraform.tfvars`, `*.auto.tfvars`": {
+   "section_no": 11,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "hcl",
+     "json"
+    ],
+    "host_styles": [
+     "hcl_top",
+     "json"
+    ]
+   },
+   "readers": [
+    "terraform (internal/command/arguments/vars.go)"
+   ],
+   "syntaxes": [],
+   "none_reason": "tfvars(.json 포함) 값은 `expr.Value(nil)`로 평가됨: 함수 호출과 변수 참조가 허용되지 않음(\"Variables not allowed\"). `var.x`, `\"${var.x}\"`, `file()` 모두 오류. 참조를 쓰려면 TF_VAR_ 환경변수나 .tf 쪽에서 처리",
+   "none_sources": [
+    "https://github.com/hashicorp/terraform/blob/main/internal/command/arguments/vars.go#L268-L338"
+   ],
+   "host_note": "함정용으로 `key = var.api_key`를 넣으면 terraform이 거부하는 비현실적 파일이 됨. `\"$${x}\"`는 리터럴 `${x}`"
+  },
+  "`terraform.tfstate`": {
+   "section_no": 12,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "terraform (state 파일, JSON)"
+   ],
+   "syntaxes": [],
+   "none_reason": "state는 평가가 끝난 결과값을 평문 JSON으로 저장함(문서: 설정에 정의한 비밀값을 포함한 평문 파일). data source/ephemeral 참조도 해석된 값으로만 남거나(ephemeral은 제외) 저장되지 않음. 파일 안에 참조 문법이 없음",
+   "none_sources": [
+    "https://developer.hashicorp.com/terraform/language/state/sensitive-data"
+   ],
+   "host_note": "state 안 `\"value\": \"var.x\"` 같은 문자열은 그냥 문자열"
+  },
+  "`credentials.tfrc.json`, `.terraformrc`": {
+   "section_no": 13,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "hcl",
+     "json"
+    ],
+    "host_styles": [
+     "hcl_top",
+     "json"
+    ]
+   },
+   "readers": [
+    "terraform CLI config (internal/command/cliconfig)"
+   ],
+   "syntaxes": [
+    {
+     "id": "tf_credentials_helper",
+     "forms": [
+      "credentials_helper \"example\" { args = [] }",
+      "credentials_helper \"vault\" { args = [\"--path\", \"secret/tfe\"] }"
+     ],
+     "regex": "credentials_helper \\\"[A-Za-z0-9_-]+\\\" \\{ args = \\[[^\\]]*\\] \\}",
+     "allowed_in": ".terraformrc 최상위 블록 (최대 1개)",
+     "resolved_when": "credentials 블록에 없는 host 토큰이 필요할 때 helper 실행",
+     "name_shape": "helper 이름 (terraform-credentials-<name> 실행 파일)",
+     "quoting": "HCL",
+     "pitfalls": [
+      "명시 credentials 블록이 helper보다 우선",
+      "TF_TOKEN_<host> 환경변수가 설정 파일보다 우선 (파일 밖)"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/terraform/cli/config/config-file#credentials-helpers"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "tf_cliconfig_expandenv",
+     "forms": [
+      "$HOME/.terraform.d/plugin-cache",
+      "${HOME}/.terraform.d/plugin-cache"
+     ],
+     "regex": "[^\\s\\\"]*\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})[^\\s\\\"]*",
+     "allowed_in": "`plugin_cache_dir`, 구형 `providers`/`provisioners` 맵 값만 (os.ExpandEnv)",
+     "resolved_when": "terraform 실행 시 설정 로드",
+     "name_shape": "환경변수 이름",
+     "quoting": "HCL 문자열 안",
+     "pitfalls": [
+      "`credentials \"host\" { token = \"$TFE_TOKEN\" }`의 token은 ExpandEnv 대상 아님 → 리터럴 토큰 `$TFE_TOKEN`",
+      "credentials.tfrc.json(terraform login이 씀)은 credentials만 담음"
+     ],
+     "sources": [
+      "https://github.com/hashicorp/terraform/blob/main/internal/command/cliconfig/cliconfig.go#L184-L196",
+      "https://developer.hashicorp.com/terraform/cli/config/config-file#environment-variable-credentials"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host hcl_top(.terraformrc) / json(credentials.tfrc.json): 최상위 임의 객체. ExpandEnv는 위 3개 필드에만 적용되므로 그 밖의 `$VAR`는 리터럴"
+  },
+  "`Pulumi.<stack>.yaml`": {
+   "section_no": 14,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_pulumi"
+    ]
+   },
+   "readers": [
+    "pulumi CLI (stack settings file)",
+    "Pulumi ESC (environment 블록)"
+   ],
+   "syntaxes": [
+    {
+     "id": "pulumi_esc_environment_import",
+     "forms": [
+      "environment: [my-project/common, my-project/dev]",
+      "environment: {imports: [shared-config]}"
+     ],
+     "regex": "environment: (?:\\[[A-Za-z0-9_./-]+(?:, [A-Za-z0-9_./-]+)*\\]|\\{imports: \\[[A-Za-z0-9_./-]+(?:, [A-Za-z0-9_./-]+)*\\]\\})",
+     "allowed_in": "최상위 `environment` key",
+     "resolved_when": "pulumi up/preview 시 ESC 환경을 열어 pulumiConfig 값을 config로 병합",
+     "name_shape": "ESC 환경 이름 `[<project>/]<env>`",
+     "quoting": "YAML 리스트",
+     "pitfalls": [
+      "config: 아래 값은 그대로 config 값 (치환 문법 없음). `${...}`는 config 값에서 리터럴"
+     ],
+     "sources": [
+      "https://www.pulumi.com/docs/iac/concepts/projects/stack-settings-file/",
+      "https://www.pulumi.com/docs/esc/integrations/infrastructure/pulumi-iac/"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "pulumi_esc_inline_syntax",
+     "forms": [
+      "${aws.secrets.api-key}",
+      "${stripeApiKey}",
+      "fn::secret: sk_live_abc123",
+      "fn::open::aws-secrets:"
+     ],
+     "regex": "\\$\\{[A-Za-z_][A-Za-z0-9_.\\[\\]\\\"-]*\\}|fn::secret: \\S+|fn::open::[a-z0-9-]+:",
+     "allowed_in": "인라인 `environment.values` 블록 안만 (ESC 환경 정의 문법)",
+     "resolved_when": "환경 open 시 ESC가 평가",
+     "name_shape": "`${경로}`: values 안 속성 경로; `fn::open::<provider>`: aws-login, aws-secrets 등 provider별",
+     "quoting": "YAML",
+     "pitfalls": [
+      "`config:` 아래에 쓰면 리터럴",
+      "fn::secret 평문은 저장 시 ciphertext로 바뀜"
+     ],
+     "sources": [
+      "https://www.pulumi.com/docs/esc/environments/syntax/",
+      "https://www.pulumi.com/docs/esc/integrations/dynamic-secrets/aws-secrets/"
+     ],
+     "reader": "Pulumi ESC",
+     "kind": "reference"
+    },
+    {
+     "id": "pulumi_secure_value",
+     "forms": [
+      "secure: AAABAJcNQDPX5IKQc3Tn",
+      "secure: v1:LToJ+3kqSG30mW3P:6F1Gm7QFBUwKOBPBz"
+     ],
+     "regex": "secure: (?:v1:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+|[A-Za-z0-9+/=]+)",
+     "allowed_in": "config 값 자리 (`<ns>:<key>: {secure: ...}`)",
+     "resolved_when": "pulumi가 secretsprovider 키로 복호화",
+     "name_shape": "암호문 (passphrase는 `v1:<nonce>:<ct>`, 클라우드 KMS/서비스는 base64)",
+     "quoting": "YAML 매핑",
+     "pitfalls": [
+      "참조가 아니라 암호문 (값이 파일에 있음)",
+      "`secretsprovider: awskms://alias/x` / `hashivault://path`는 키 위치 URL (참조)"
+     ],
+     "sources": [
+      "https://www.pulumi.com/docs/iac/concepts/projects/stack-settings-file/#secretsprovider",
+      "https://www.pulumi.com/docs/iac/concepts/secrets/"
+     ],
+     "kind": "ciphertext"
+    }
+   ],
+   "host_note": "생성기 host yaml_pulumi: `config:` 아래 `<ns>:<key>: value`. 이 위치의 `${X}`는 리터럴 config 문자열 (치환 없음)"
+  },
+  "CloudFormation 템플릿": {
+   "section_no": 15,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_cfn"
+    ]
+   },
+   "readers": [
+    "AWS CloudFormation",
+    "AWS SAM / AWS::Include transform (동적 참조는 transform 뒤 해석)"
+   ],
+   "syntaxes": [
+    {
+     "id": "cfn_dynamic_reference_ssm",
+     "forms": [
+      "{{resolve:ssm:/app/prod/api-url}}",
+      "{{resolve:ssm:golden-ami:2}}",
+      "{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-6.1-x86_64}}"
+     ],
+     "regex": "\\{\\{resolve:ssm:[a-zA-Z0-9_.\\-/]+(?::\\d+)?\\}\\}",
+     "allowed_in": "리소스 속성 값 (문자열 안 일부 가능). UserData·CloudFormation::Init 메타데이터는 미지원",
+     "resolved_when": "스택 생성/업데이트 시",
+     "name_shape": "파라미터 이름 `[a-zA-Z0-9_.\\-/]+`, 선택 `:<version>`",
+     "quoting": "YAML에서 `{`로 시작하므로 따옴표 필요",
+     "pitfalls": [
+      "템플릿당 최대 60개",
+      "`\\`로 끝나면 해석 실패"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-ssm.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "cfn_dynamic_reference_ssm_secure",
+     "forms": [
+      "{{resolve:ssm-secure:IAMUserPassword:10}}",
+      "{{resolve:ssm-secure:/app/prod/db-password}}"
+     ],
+     "regex": "\\{\\{resolve:ssm-secure:[a-zA-Z0-9_.\\-/]+(?::\\d+)?\\}\\}",
+     "allowed_in": "ssm-secure 지원 리소스 속성만 (문서 표: RDS DBInstance/DBCluster MasterUserPassword, IAM User LoginProfile Password, ElastiCache ReplicationGroup AuthToken, DirectoryService Password 등)",
+     "resolved_when": "스택 작업 시",
+     "name_shape": "파라미터 이름 `[a-zA-Z0-9_.\\-/]+`",
+     "quoting": "따옴표 필요",
+     "pitfalls": [
+      "custom resource에서는 secure 동적 참조 불가",
+      "다른 계정 파라미터 불가"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-ssm-secure-strings.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "cfn_dynamic_reference_secretsmanager",
+     "forms": [
+      "{{resolve:secretsmanager:MySecret}}",
+      "{{resolve:secretsmanager:MySecret:SecretString:password}}",
+      "{{resolve:secretsmanager:MySecret::::}}",
+      "{{resolve:secretsmanager:MySecret:SecretString:password:AWSPREVIOUS}}",
+      "{{resolve:secretsmanager:arn:aws:secretsmanager:us-west-2:123456789012:secret:MySecret:SecretString:password}}"
+     ],
+     "regex": "\\{\\{resolve:secretsmanager:(?:arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\\d{12}:secret:)?[A-Za-z0-9/_+=.@-]+(?::(?:SecretString)?(?::[^:{}]*(?::[^:{}]*(?::[^:{}]*)?)?)?)?\\}\\}",
+     "allowed_in": "모든 리소스 속성 (custom resource 제외)",
+     "resolved_when": "스택 작업 시 (값 바뀌어도 자동 반영 안 됨)",
+     "name_shape": "secret 이름 또는 ARN, `SecretString`, json-key(`:` 불가), version-stage, version-id",
+     "quoting": "따옴표 필요",
+     "pitfalls": [
+      "`{{resolve:...}}`는 Mappings/Parameters 기본값에서 해석된다는 문서 없음 (리소스 속성용)"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references-secretsmanager.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "cfn_ref_sub",
+     "forms": [
+      "!Ref DBPassword",
+      "{\"Ref\": \"DBPassword\"}",
+      "!Sub '${DBPassword}'",
+      "!Sub 'https://${ApiHost}/v1?key=${ApiKey}'",
+      "!Sub '${AWS::StackName}-token'"
+     ],
+     "regex": "!Ref [A-Za-z0-9:]+|\\{\\\"Ref\\\": \\\"[A-Za-z0-9:]+\\\"\\}|!Sub (['\\\"]).*\\$\\{(?!!)[A-Za-z0-9:.]+\\}.*\\1",
+     "allowed_in": "Resources/Outputs/Conditions 안 값 (Mappings에는 불가)",
+     "resolved_when": "스택 작업 시",
+     "name_shape": "파라미터 논리 ID(영숫자), 의사 파라미터 `AWS::*`, `Res.Attr`",
+     "quoting": "Sub 문자열은 따옴표",
+     "pitfalls": [
+      "`${!Literal}`은 리터럴 `${Literal}`",
+      "Mappings 섹션에는 파라미터·의사 파라미터·내장 함수 불가 (문서 명시)",
+      "`NoEcho: true` 파라미터 + `AWS::SSM::Parameter::Value<String>` 타입은 SSM 파라미터 이름을 받아 값으로 해석"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-sub.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-ref.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/mappings-section-structure.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-supplied-parameter-types.html"
+     ],
+     "not_forms": [
+      "!Sub '${!Literal}'"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_cfn: `Mappings.<Group>.Config.<key>`. Mappings에는 내장 함수(!Ref/!Sub) 불가 → 이 위치의 `!Ref`는 템플릿 검증 오류. 동적 참조 `{{resolve:...}}`는 Mappings 문자열로 넣으면 문서상 해석 대상 아님(리터럴 취급 여부 문서 없음)"
+  },
+  "Ansible inventory/hosts, `group_vars/`, `host_vars/`": {
+   "section_no": 16,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "ini",
+     "yaml"
+    ],
+    "host_styles": [
+     "ini_ansible",
+     "yaml"
+    ]
+   },
+   "readers": [
+    "ansible (Jinja2 템플릿, 변수 사용 시점에 평가)"
+   ],
+   "syntaxes": [
+    {
+     "id": "ansible_jinja_var",
+     "forms": [
+      "{{ vault_api_token }}",
+      "{{ api_token }}",
+      "{{ hostvars['db1'].db_password }}"
+     ],
+     "regex": "\\{\\{-? *[A-Za-z_][A-Za-z0-9_]*(?:\\[[^\\]]+\\]|\\.[A-Za-z_][A-Za-z0-9_]*)* *(?:\\|[^}]*)?-?\\}\\}",
+     "allowed_in": "변수 값 어디든 (YAML vars, INI inventory 값)",
+     "resolved_when": "변수를 사용하는 task/template 렌더 시 (lazy)",
+     "name_shape": "변수 이름 (문자/숫자/`_`, 문자로 시작)",
+     "quoting": "YAML에서 `{`로 시작하면 반드시 따옴표 (`foo: \"{{ var }}\"`)",
+     "pitfalls": [
+      "`!unsafe` 태그 값은 템플릿 처리 안 됨 (리터럴)"
+     ],
+     "sources": [
+      "https://github.com/ansible/ansible-documentation/blob/devel/docs/docsite/rst/reference_appendices/YAMLSyntax.rst#L215-L229",
+      "https://github.com/ansible/ansible-documentation/blob/devel/docs/docsite/rst/playbook_guide/playbooks_advanced_syntax.rst#L12-L35"
+     ],
+     "not_forms": [
+      "${API_TOKEN}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "ansible_lookup",
+     "forms": [
+      "{{ lookup('ansible.builtin.env', 'API_TOKEN') }}",
+      "{{ lookup('env', 'API_TOKEN') }}",
+      "{{ lookup('file', '/etc/app/token') }}",
+      "{{ lookup('community.hashi_vault.vault_kv2_get', 'app', engine_mount_point='kv') }}",
+      "{{ lookup('amazon.aws.aws_ssm', '/app/prod/api_token') }}",
+      "{{ lookup('amazon.aws.aws_secret', 'DbSecret') }}",
+      "{{ query('ansible.builtin.env', 'API_TOKEN') }}"
+     ],
+     "regex": "\\{\\{-? *(?:lookup|query|q)\\( *['\\\"][A-Za-z0-9_.]+['\\\"](?: *, *[^)]*)?\\)(?:\\[[^\\]]+\\]|\\.[A-Za-z_]\\w*)* *(?:\\|[^}]*)?-?\\}\\}",
+     "allowed_in": "변수 값 어디든",
+     "resolved_when": "사용 시점에 controller에서 lookup 플러그인 실행",
+     "name_shape": "플러그인 FQCN 또는 짧은 이름 + 인자 (환경변수 이름, 파일 경로, secret 경로/이름)",
+     "quoting": "YAML에서 따옴표 필수, 안쪽 인자는 반대 따옴표",
+     "pitfalls": [
+      "lookup 결과는 unsafe로 표시되어 재템플릿 안 됨"
+     ],
+     "sources": [
+      "https://github.com/ansible/ansible-documentation/blob/devel/docs/docsite/rst/playbook_guide/playbooks_lookups.rst",
+      "https://github.com/ansible/ansible/blob/devel/lib/ansible/plugins/lookup/env.py#L30-L45",
+      "https://github.com/ansible/ansible/blob/devel/lib/ansible/plugins/lookup/file.py",
+      "https://github.com/ansible-collections/community.hashi_vault/blob/main/plugins/lookup/vault_kv2_get.py#L50-L70",
+      "https://github.com/ansible-collections/amazon.aws/blob/main/plugins/lookup/ssm_parameter.py#L85-L110",
+      "https://github.com/ansible-collections/amazon.aws/blob/main/plugins/lookup/secretsmanager_secret.py#L80-L110"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "ansible_vault_inline",
+     "forms": [
+      "!vault |\n  $ANSIBLE_VAULT;1.1;AES256\n  62313365396662343061393464336163383764373764613633653634306231386433626436623361"
+     ],
+     "regex": "!vault \\|\\n +\\$ANSIBLE_VAULT;1\\.[12];AES256(?:;[^\\n]+)?\\n(?: +[0-9a-f]+\\n?)+",
+     "allowed_in": "YAML 변수 값",
+     "resolved_when": "사용 시 vault 비밀번호로 복호화",
+     "name_shape": "-",
+     "quoting": "YAML 태그 + 블록 스칼라",
+     "pitfalls": [
+      "참조가 아니라 암호문 (값이 파일에 있음)"
+     ],
+     "sources": [
+      "https://github.com/ansible/ansible-documentation/blob/devel/docs/docsite/rst/vault_guide/vault_using_encrypted_content.rst"
+     ],
+     "kind": "ciphertext"
+    }
+   ],
+   "host_note": "생성기 host ini_ansible(`[group:vars]` key=value) / yaml(group_vars). INI 값 `{{ lookup('env','X') }}`도 사용 시점에 템플릿됨(공백 포함 값은 따옴표)"
+  },
+  "`*.pkr.hcl` (Packer)": {
+   "section_no": 17,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "hcl"
+    ],
+    "host_styles": [
+     "hcl_locals"
+    ]
+   },
+   "readers": [
+    "packer (HCL2)"
+   ],
+   "syntaxes": [
+    {
+     "id": "packer_expression_reference",
+     "forms": [
+      "var.api_key",
+      "local.api_token",
+      "data.amazon-secretsmanager.app.value",
+      "data.amazon-secretsmanager.app.secret_string",
+      "data.amazon-parameterstore.api_key.value",
+      "\"${var.api_key}\""
+     ],
+     "regex": "(?:var|local)\\.[A-Za-z_][A-Za-z0-9_-]*|data\\.[a-z][a-z0-9-]*\\.[A-Za-z_][A-Za-z0-9_-]*\\.(?:value|secret_string|version|version_id|arn)|\\\"\\$\\{(?:var|local|data)\\.[^{}\\\"]+\\}\\\"",
+     "allowed_in": "locals/source/build 블록 값",
+     "resolved_when": "packer build 시",
+     "name_shape": "Terraform과 같은 식별자, data는 `data.<type>.<name>.<attr>`",
+     "quoting": "따옴표 밖 표현식 또는 `\"${}\"`",
+     "pitfalls": [
+      "PKR_VAR_<name> 환경변수로 변수 주입"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/packer/docs/templates/hcl_templates/variables",
+      "https://developer.hashicorp.com/packer/integrations/hashicorp/amazon/latest/components/data-source/secretsmanager",
+      "https://developer.hashicorp.com/packer/integrations/hashicorp/amazon/latest/components/data-source/parameterstore"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "packer_secret_functions",
+     "forms": [
+      "vault(\"/secret/data/hello\", \"foo\")",
+      "aws_secretsmanager(\"my_secret\", null)",
+      "aws_secretsmanager(\"multikey/secret\", \"shell\")",
+      "env(\"API_TOKEN\")"
+     ],
+     "regex": "(?:vault\\(\\\"[^\\\"]+\\\", *\\\"[^\\\"]+\\\"\\)|aws_secretsmanager\\(\\\"[^\\\"]+\\\", *(?:null|\\\"[^\\\"]*\\\")\\)|env\\(\\\"[A-Za-z_][A-Za-z0-9_]*\\\"\\))",
+     "allowed_in": "vault(), aws_secretsmanager(): locals 값과 variable default; env(): variable `default`에서만",
+     "resolved_when": "packer build 시 Vault/Secrets Manager 조회",
+     "name_shape": "vault(path, key), aws_secretsmanager(name, key|null), env(NAME)",
+     "quoting": "따옴표 밖 함수 호출",
+     "pitfalls": [
+      "locals 안 `env(\"X\")`는 오류 (env는 variable default 전용)",
+      "JSON 템플릿의 `{{env `X`}}`, `{{user `x`}}`, `{{ vault `p` `k`}}`는 legacy JSON 전용, .pkr.hcl에서 리터럴"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/packer/docs/templates/hcl_templates/functions/contextual/env",
+      "https://developer.hashicorp.com/packer/docs/templates/hcl_templates/functions/contextual/vault",
+      "https://developer.hashicorp.com/packer/docs/templates/hcl_templates/functions/contextual/aws_secretsmanager",
+      "https://developer.hashicorp.com/packer/docs/templates/legacy_json_templates/user-variables"
+     ],
+     "not_forms": [
+      "{{env `API_TOKEN`}}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host hcl_locals: locals 블록 → `vault()`/`aws_secretsmanager()`/`var.x`는 유효, `env()`는 여기서 오류"
+  },
+  "`Vagrantfile`": {
+   "section_no": 18,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "ruby"
+    ],
+    "host_styles": [
+     "ruby_vagrant"
+    ]
+   },
+   "readers": [
+    "vagrant (Ruby로 평가)"
+   ],
+   "syntaxes": [
+    {
+     "id": "ruby_env",
+     "forms": [
+      "ENV['API_TOKEN']",
+      "ENV[\"API_TOKEN\"]",
+      "ENV.fetch('API_TOKEN')",
+      "ENV.fetch('API_TOKEN', 'dev')",
+      "\"Bearer #{ENV['API_TOKEN']}\"",
+      "File.read('/run/secrets/api_token').strip"
+     ],
+     "regex": "ENV\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1\\]|ENV\\.fetch\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\2(?:, *[^)]+)?\\)|\\\"[^\\\"]*#\\{ENV(?:\\[[^\\]]+\\]|\\.fetch\\([^)]*\\))\\}[^\\\"]*\\\"|File\\.read\\((['\\\"])[^'\\\"]+\\3\\)(?:\\.strip|\\.chomp)?",
+     "allowed_in": "Ruby 식이 올 수 있는 모든 값 자리 (따옴표 문자열 대신)",
+     "resolved_when": "vagrant 명령 실행 시 Vagrantfile 로드할 때",
+     "name_shape": "환경변수 이름",
+     "quoting": "`#{}` 보간은 큰따옴표 문자열 안만",
+     "pitfalls": [
+      "작은따옴표 `'#{ENV[\"X\"]}'`는 리터럴",
+      "`${VAR}`/`$VAR`는 Ruby 문자열에서 리터럴"
+     ],
+     "sources": [
+      "https://developer.hashicorp.com/vagrant/docs/vagrantfile",
+      "https://docs.ruby-lang.org/en/3.3/ENV.html"
+     ],
+     "not_forms": [
+      "'#{ENV[\"API_TOKEN\"]}'",
+      "${API_TOKEN}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ruby_vagrant: `group = { key: 'v' }` 해시. 값 자리를 `ENV['X']`로 바꾸면 그대로 Ruby 식"
+  },
+  "`knife.rb` (Chef, config.rb와 동일 설정)": {
+   "section_no": 19,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "ruby"
+    ],
+    "host_styles": [
+     "ruby_knife"
+    ]
+   },
+   "readers": [
+    "knife / chef-config (Config.from_string → instance_eval, Ruby)"
+   ],
+   "syntaxes": [
+    {
+     "id": "ruby_env_knife",
+     "forms": [
+      "ENV['KNIFE_API_KEY']",
+      "ENV.fetch('AWS_SECRET_ACCESS_KEY')",
+      "\"#{ENV['HOME']}/.chef/client.pem\"",
+      "\"#{current_dir}/user.pem\""
+     ],
+     "regex": "ENV\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1\\]|ENV\\.fetch\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\2(?:, *[^)]+)?\\)|\\\"[^\\\"]*#\\{(?:ENV\\[[^\\]]+\\]|current_dir)\\}[^\\\"]*\\\"",
+     "allowed_in": "설정 값 자리 (Ruby 식)",
+     "resolved_when": "knife 실행 시 config.rb를 Ruby로 평가",
+     "name_shape": "환경변수 이름",
+     "quoting": "보간은 큰따옴표만",
+     "pitfalls": [
+      "`client_key`는 PEM 파일 경로 참조"
+     ],
+     "sources": [
+      "https://github.com/chef/chef/blob/main/chef-config/lib/chef-config/config.rb#L53-L55",
+      "https://github.com/chef/chef/blob/main/chef-config/lib/chef-config/workstation_config_loader.rb#L191-L192",
+      "https://docs.chef.io/workstation/latest/tools/knife/config_rb/",
+      "https://docs.ruby-lang.org/en/3.3/ENV.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ruby_knife: `knife[:group] = { key: 'v' }`"
+  },
+  "Puppet Hiera yaml": {
+   "section_no": 20,
+   "group": "IaC",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Hiera 5 (Puppet lookup)",
+    "hiera-eyaml backend"
+   ],
+   "syntaxes": [
+    {
+     "id": "hiera_interpolation",
+     "forms": [
+      "%{lookup('profile::db::password')}",
+      "%{hiera('profile::db::password')}",
+      "%{alias('profile::api::token')}",
+      "%{facts.networking.domain}",
+      "%{trusted.certname}",
+      "%{::environment}",
+      "%{scope('facts.domain')}"
+     ],
+     "regex": "%\\{(?:(?:lookup|hiera|alias|scope)\\((['\\\"])[^'\\\"]+\\1\\)|::?[A-Za-z_][A-Za-z0-9_:.]*|[A-Za-z_][A-Za-z0-9_:.]*)\\}",
+     "allowed_in": "데이터 소스(.yaml/.eyaml) 값 문자열. hiera.yaml에서는 함수 사용 불가 (변수 보간만)",
+     "resolved_when": "puppet lookup 시",
+     "name_shape": "Hiera key (`::`로 네임스페이스), 변수/facts 경로",
+     "quoting": "함수 인자는 바깥 따옴표와 반대 따옴표",
+     "pitfalls": [
+      "`%{literal('%')}`는 리터럴 `%` (참조 아님)",
+      "lookup/hiera 결과는 문자열이어야 함, alias는 단독일 때 타입 유지",
+      "`${var}`는 Hiera에서 리터럴 (Puppet 매니페스트 문법)"
+     ],
+     "sources": [
+      "https://www.puppet.com/docs/puppet/7/hiera_merging.html#interpolation-functions"
+     ],
+     "not_forms": [
+      "%{literal('%')}",
+      "${db_password}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "hiera_eyaml_encrypted",
+     "forms": [
+      "ENC[PKCS7,MIIBiQYJKoZIhvcNAQcDoIIBejCCAXYCAQAxggEhMIIBHQIBADAFMAACAQEwDQYJ]"
+     ],
+     "regex": "ENC\\[(?:PKCS7|GPG),[A-Za-z0-9+/=\\s]+\\]",
+     "allowed_in": "eyaml lookup_key 계층 데이터 파일 값",
+     "resolved_when": "lookup 시 eyaml 키로 복호화",
+     "name_shape": "-",
+     "quoting": "블록 스칼라로 여러 줄 가능",
+     "pitfalls": [
+      "참조가 아니라 암호문"
+     ],
+     "sources": [
+      "https://github.com/voxpupuli/hiera-eyaml/blob/master/README.md"
+     ],
+     "kind": "ciphertext"
+    }
+   ],
+   "host_note": "생성기 host yaml: 파일이 hiera.yaml(설정 파일)임 → 보간 함수 `%{lookup()}`/`%{alias()}`는 hiera.yaml에서 불가(문서 명시), 변수 보간 `%{trusted.certname}` 등만 가능. 데이터 파일(common.yaml)이라면 함수 보간도 해석됨"
+  },
+  "`.github/workflows/*.yml`": {
+   "section_no": 21,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "GitHub Actions (expressions `${{ }}`)",
+    "러너 셸 (run:)"
+   ],
+   "syntaxes": [
+    {
+     "id": "gha_expression_context",
+     "forms": [
+      "${{ secrets.API_TOKEN }}",
+      "${{ secrets.GITHUB_TOKEN }}",
+      "${{ github.token }}",
+      "${{ vars.API_URL }}",
+      "${{ env.API_TOKEN }}",
+      "${{ inputs.api_token }}",
+      "${{ steps.vault.outputs.token }}",
+      "${{ needs.auth.outputs.token }}",
+      "${{ secrets['API_TOKEN'] }}"
+     ],
+     "regex": "\\$\\{\\{ *(?:secrets|vars|env|inputs|github|steps|needs|matrix|job|runner|strategy)(?:\\.[A-Za-z_][A-Za-z0-9_-]*|\\[['\\\"][^'\\\"]+['\\\"]\\])+ *\\}\\}",
+     "allowed_in": "context 가용 표의 key만: env, jobs.<id>.env, steps[].env, steps[].with, steps[].run, container/services credentials, jobs.<id>.secrets 등. `if:`에는 secrets 불가",
+     "resolved_when": "워크플로 실행 시 runner로 보내기 전 평가",
+     "name_shape": "secret 이름: 영숫자+`_`, `GITHUB_` 접두사 불가, 숫자 시작 불가, 대소문자 무시(대문자 저장)",
+     "quoting": "YAML 값이 `${{`로 시작해도 plain scalar 가능, 보통 따옴표 없음/큰따옴표",
+     "pitfalls": [
+      "compose/Helm/GitLab에 `${{ }}`를 쓰면 다른 도구 문법",
+      "표에 없는 key(최상위 임의 key 등)의 `${{ }}`는 평가되지 않음"
+     ],
+     "sources": [
+      "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#context-availability",
+      "https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#secrets-context",
+      "https://docs.github.com/en/actions/reference/security/secrets#naming-your-secrets",
+      "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets"
+     ],
+     "not_forms": [
+      "${ secrets.API_TOKEN }",
+      "$(secrets.API_TOKEN)"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "gha_secrets_inherit",
+     "forms": [
+      "secrets: inherit"
+     ],
+     "regex": "secrets: inherit",
+     "allowed_in": "reusable workflow 호출 job의 `jobs.<id>.secrets`",
+     "resolved_when": "호출 시 모든 secret 전달",
+     "name_shape": "-",
+     "quoting": "-",
+     "pitfalls": [
+      "값 없음, 참조 방식"
+     ],
+     "sources": [
+      "https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "shell_var_in_script",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "\"$API_TOKEN\""
+     ],
+     "regex": "\\\"?\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})\\\"?",
+     "allowed_in": "script/run/commands 문자열 안 (러너 셸이 해석)",
+     "resolved_when": "job 실행 시 셸",
+     "name_shape": "환경변수 이름",
+     "quoting": "셸 인용 규칙",
+     "pitfalls": [
+      "Windows 러너 cmd는 `%VAR%`, PowerShell은 `$env:VAR`",
+      "script가 아닌 key 값의 `$VAR`는 이 CI가 확장하는 key 목록에 있을 때만 참조"
+     ],
+     "sources": [
+      "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_06_02"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 `<group>:` 맵. 최상위 임의 key는 context 가용 표에 없어 `${{ secrets.X }}`가 평가되지 않음 → 문법은 맞지만 해석 안 되는 위치. env:/with: 아래면 진짜 참조"
+  },
+  "`.gitlab-ci.yml`": {
+   "section_no": 22,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_gitlab"
+    ]
+   },
+   "readers": [
+    "GitLab (파이프라인 생성 시 내부 확장)",
+    "GitLab Runner (os.Expand)",
+    "job 셸"
+   ],
+   "syntaxes": [
+    {
+     "id": "gitlab_variable_expansion",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "%API_TOKEN%",
+      "$CI_JOB_TOKEN",
+      "${VAULT_ID_TOKEN}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})|%[A-Za-z_][A-Za-z0-9_]*%",
+     "allowed_in": "확장 지원 keyword만 (variables, image, services:name, environment:url, include, tags, artifacts:*, cache:*, id_tokens:aud 등) + script(셸)",
+     "resolved_when": "GitLab 내부 확장은 job을 runner에 보내기 전, runner 확장은 job 처리 시, script는 셸 실행 시",
+     "name_shape": "CI/CD 변수 이름",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "`%VAR%`는 GitLab 내부 확장에서만 (runner os.Expand는 `$VAR`/`${VAR}`만)",
+      "`variables: {X: {value: '...$Y', expand: false}}`이면 리터럴",
+      "`$[[ inputs.x ]]`는 spec inputs 문법 (변수 아님)",
+      "점으로 시작하는 hidden key는 job이 아니라 템플릿 (extends/anchor/!reference로 쓰일 때만 의미)"
+     ],
+     "sources": [
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/variables/where_variables_can_be_used.md",
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/yaml/_index.md#variablesexpand"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "gitlab_secrets_keyword",
+     "forms": [
+      "vault: production/db/password",
+      "vault: production/db/password@ops",
+      "gcp_secret_manager: {name: api-token, version: 2}",
+      "azure_key_vault: {name: api-token, version: 00000000000000000000000000000000}",
+      "gitlab_secrets_manager: {name: api_token}",
+      "token: $VAULT_ID_TOKEN"
+     ],
+     "regex": "vault: [A-Za-z0-9_./-]+/[A-Za-z0-9_.-]+(?:@[A-Za-z0-9_./-]+)?|(?:gcp_secret_manager|azure_key_vault): \\{name: [A-Za-z0-9_-]+(?:, version: [A-Za-z0-9]+)?\\}|gitlab_secrets_manager: \\{name: [A-Za-z0-9_]+(?:, source: [^}]+)?\\}|token: \\$[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "job의 `secrets.<VAR>.vault|gcp_secret_manager|azure_key_vault|gitlab_secrets_manager|token`",
+     "resolved_when": "job 시작 시 runner가 provider에서 조회 (기본 file 타입 변수)",
+     "name_shape": "vault 짧은 형식 `<path>/<field>[@<engine path>]`; name/version",
+     "quoting": "YAML",
+     "pitfalls": [
+      "Premium/Ultimate 기능",
+      "token은 id_tokens에 정의한 변수 이름 참조"
+     ],
+     "sources": [
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/yaml/_index.md#secrets",
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/yaml/_index.md#secretsvault",
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/yaml/_index.md#secretstoken"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "gitlab_inputs_reference",
+     "forms": [
+      "$[[ inputs.api_url ]]",
+      "!reference [.secrets, variables, API_TOKEN]"
+     ],
+     "regex": "\\$\\[\\[ *inputs\\.[A-Za-z0-9_-]+(?: *\\| *[^\\]]+)? *\\]\\]|!reference \\[[^\\]]+\\]",
+     "allowed_in": "`spec:inputs` 있는 파일의 header 아래 아무 값 / `!reference`는 keyword 값",
+     "resolved_when": "include/파이프라인 생성 시 (inputs가 먼저, 태그는 나중)",
+     "name_shape": "input id / [job, keyword, ...] 경로",
+     "quoting": "YAML",
+     "pitfalls": [
+      "!reference 경로에 inputs를 넣으면 리터럴로 취급되어 찾지 못함"
+     ],
+     "sources": [
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/inputs/_index.md",
+      "https://gitlab.com/gitlab-org/gitlab/-/blob/master/doc/ci/yaml/yaml_optimization.md#reference-tags"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_gitlab: `.group:` hidden key 맵. hidden key 안 값은 job이 아니라 확장되지 않음 (extends로 상속될 때 그 job의 keyword 규칙을 따름)"
+  },
+  "`Jenkinsfile`": {
+   "section_no": 23,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "groovy"
+    ],
+    "host_styles": [
+     "groovy"
+    ]
+   },
+   "readers": [
+    "Jenkins Pipeline (Groovy CPS)",
+    "sh/bat 단계 셸"
+   ],
+   "syntaxes": [
+    {
+     "id": "jenkins_credentials_helper",
+     "forms": [
+      "credentials('jenkins-aws-secret-key-id')",
+      "credentials(\"api-token\")"
+     ],
+     "regex": "credentials\\((['\\\"])[A-Za-z0-9._-]+\\1\\)",
+     "allowed_in": "declarative `environment {}` 블록 값만",
+     "resolved_when": "단계 실행 시 credential을 환경변수로 바인딩 (username/password는 _USR/_PSW 추가)",
+     "name_shape": "Jenkins credential ID",
+     "quoting": "Groovy 문자열 인자",
+     "pitfalls": [
+      "environment 밖(스크립트 Groovy 변수 등)에서 credentials()는 declarative helper 아님"
+     ],
+     "sources": [
+      "https://github.com/jenkins-infra/jenkins.io/blob/master/content/doc/book/pipeline/jenkinsfile.adoc#L400-L465",
+      "https://github.com/jenkins-infra/jenkins.io/blob/master/content/doc/book/pipeline/syntax.adoc#L508"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "jenkins_with_credentials",
+     "forms": [
+      "string(credentialsId: 'api-token', variable: 'TOKEN')",
+      "usernamePassword(credentialsId: 'db', usernameVariable: 'DB_USER', passwordVariable: 'DB_PASS')",
+      "file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')",
+      "sshUserPrivateKey(credentialsId: 'deploy-key', keyFileVariable: 'KEY')"
+     ],
+     "regex": "(?:string|usernamePassword|usernameColonPassword|file|sshUserPrivateKey|certificate)\\(credentialsId: (['\\\"])[A-Za-z0-9._-]+\\1(?:, *[A-Za-z]+: (['\\\"])[^'\\\"]*\\2)*\\)",
+     "allowed_in": "`withCredentials([...])` 바인딩 목록",
+     "resolved_when": "블록 안에서만 환경변수로 바인딩",
+     "name_shape": "credential ID + 바인딩할 변수 이름",
+     "quoting": "Groovy 인자",
+     "pitfalls": [
+      "바인딩 함수 이름은 credentials-binding 플러그인 정의"
+     ],
+     "sources": [
+      "https://github.com/jenkins-infra/jenkins.io/blob/master/content/doc/book/pipeline/jenkinsfile.adoc#L550-L660",
+      "https://github.com/jenkinsci/credentials-binding-plugin/blob/master/README.md"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "groovy_env_interpolation",
+     "forms": [
+      "\"${env.API_TOKEN}\"",
+      "\"$API_TOKEN\"",
+      "env.API_TOKEN",
+      "params.API_TOKEN",
+      "\"${params.API_TOKEN}\""
+     ],
+     "regex": "\\\"[^\\\"]*\\$\\{?(?:env\\.|params\\.)?[A-Za-z_][A-Za-z0-9_]*\\}?[^\\\"]*\\\"|(?:env|params)\\.[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "Groovy 식 자리 / 큰따옴표 GString",
+     "resolved_when": "Groovy 평가 시 (sh에 넘기기 전)",
+     "name_shape": "env/params 이름",
+     "quoting": "보간은 큰따옴표만",
+     "pitfalls": [
+      "`'...$TOKEN'`(작은따옴표) sh 스크립트는 셸이 확장 → 문서 권장",
+      "credential을 GString 보간하면 경고 (값이 명령행에 남음)"
+     ],
+     "sources": [
+      "https://github.com/jenkins-infra/jenkins.io/blob/master/content/doc/book/pipeline/jenkinsfile.adoc#L684-L771"
+     ],
+     "not_forms": [
+      "'${env.API_TOKEN}'"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host groovy: `pipeline {` 앞 `def group = [key: 'v']` 맵. `key: env.API_TOKEN`은 유효 Groovy, `credentials('id')`는 environment 블록 밖이라 declarative helper가 아님"
+  },
+  "Jenkins `credentials.xml`": {
+   "section_no": 24,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "xml"
+    ],
+    "host_styles": [
+     "xml"
+    ]
+   },
+   "readers": [
+    "Jenkins core (XStream, hudson.util.Secret)"
+   ],
+   "syntaxes": [
+    {
+     "id": "jenkins_secret_ciphertext",
+     "forms": [
+      "{AQAAABAAAAAQ1/JHKggxIlBcuVqegoa2AdyVaNvjWIFk430/vI4jEBM=}"
+     ],
+     "regex": "\\{[A-Za-z0-9+/]+={0,2}\\}",
+     "allowed_in": "Secret 타입 필드 (`<secret>`, `<password>`, `<privateKey>` 등)",
+     "resolved_when": "Jenkins 로드 시 master key로 복호화",
+     "name_shape": "-",
+     "quoting": "XML 텍스트",
+     "pitfalls": [
+      "참조가 아니라 암호문 (값이 파일에 있음)",
+      "JCasC `${VAR}`, `${file:/path}`, `${readFile:...}`, `^${}` 이스케이프는 jenkins.yaml 문법, credentials.xml에서는 리터럴"
+     ],
+     "sources": [
+      "https://github.com/jenkinsci/jenkins/blob/master/core/src/main/java/hudson/util/Secret.java#L158-L165",
+      "https://github.com/jenkinsci/configuration-as-code-plugin/blob/master/docs/features/secrets.adoc"
+     ],
+     "kind": "ciphertext"
+    }
+   ],
+   "none_reason": "credentials.xml(XStream 직렬화)에는 외부 참조 문법이 없음. 비밀값은 `{base64}` 암호문으로 파일 안에 있음. `${...}` 치환은 JCasC(jenkins.yaml) 기능이라 이 파일에서는 리터럴",
+   "host_note": "생성기 host xml: 임의 element/attribute. 어떤 위치든 `${VAR}`는 리터럴"
+  },
+  "`.circleci/config.yml`": {
+   "section_no": 25,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "CircleCI config processing (2.1 parameters)",
+    "job 셸 (bash)"
+   ],
+   "syntaxes": [
+    {
+     "id": "circleci_parameters",
+     "forms": [
+      "<< parameters.api_token >>",
+      "<< pipeline.parameters.api_url >>",
+      "<< pipeline.git.branch >>",
+      "${<< parameters.secret-key >>}"
+     ],
+     "regex": "\\$\\{<< *parameters\\.[A-Za-z0-9_-]+ *>>\\}|<< *(?:pipeline\\.)?parameters\\.[A-Za-z0-9_-]+ *>>|<< *pipeline\\.[A-Za-z0-9_.]+ *>>",
+     "allowed_in": "config 2.1 job/command/executor 안 값 어디든",
+     "resolved_when": "config 컴파일 시 (job 실행 전)",
+     "name_shape": "파라미터 이름 (`env_var_name` 타입이면 값이 환경변수 이름)",
+     "quoting": "YAML",
+     "pitfalls": [
+      "`env_var_name` 파라미터는 `${<< parameters.x >>}`로 셸 변수 참조를 만든다"
+     ],
+     "sources": [
+      "https://circleci.com/docs/reusing-config/",
+      "https://circleci.com/docs/reference/variables/"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "circleci_env_in_docker_auth",
+     "forms": [
+      "$DOCKERHUB_PASSWORD",
+      "${DOCKERHUB_PASSWORD}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})",
+     "allowed_in": "`docker[].auth.username/password` (Private Images 예외)와 `run` 셸 명령",
+     "resolved_when": "image pull 시 / 셸 실행 시",
+     "name_shape": "project/context 환경변수 이름",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "그 밖의 config 값(`working_directory` 등)에서 `$VAR`는 문서상 보간 안 되는 리터럴",
+      "`context: <name>`은 context 이름 참조"
+     ],
+     "sources": [
+      "https://circleci.com/docs/guides/security/env-vars/",
+      "https://circleci.com/docs/guides/security/contexts/"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. CircleCI는 config 값에서 `$VAR`를 보간하지 않으므로 리터럴. `<< pipeline.parameters.x >>`는 2.1에서 config 어디서나 치환"
+  },
+  "`.travis.yml`": {
+   "section_no": 26,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Travis CI build script 생성기",
+    "bash"
+   ],
+   "syntaxes": [
+    {
+     "id": "travis_secure",
+     "forms": [
+      "secure: \"ABC5OwLpwB7L6Ca....\""
+     ],
+     "regex": "secure: \\\"[A-Za-z0-9+/=.]+\\\"",
+     "allowed_in": "env 항목, deploy/notification 옵션 값",
+     "resolved_when": "빌드 시 repo 키로 복호화 후 bash로 평가",
+     "name_shape": "-",
+     "quoting": "큰따옴표 문자열",
+     "pitfalls": [
+      "참조가 아니라 암호문"
+     ],
+     "sources": [
+      "https://github.com/travis-ci/docs-travis-ci-com/blob/master/user/encryption-keys.md#L118-L200"
+     ],
+     "kind": "ciphertext"
+    },
+    {
+     "id": "travis_env_bash_expansion",
+     "forms": [
+      "API_URL=https://$API_HOST/v1",
+      "TOKEN=$GITHUB_TOKEN",
+      "TOKEN=${GITHUB_TOKEN}"
+     ],
+     "regex": "[A-Za-z_][A-Za-z0-9_]*=[^\\s]*\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})[^\\s]*",
+     "allowed_in": "`env:`/`env.global`/`env.jobs` 항목 (`KEY=VALUE` 문자열), script 명령",
+     "resolved_when": "빌드 스크립트에서 bash export 시",
+     "name_shape": "환경변수 이름 (repo 설정 변수 포함)",
+     "quoting": "값은 그대로 스크립트에 들어가므로 bash 특수문자 이스케이프 필요",
+     "pitfalls": [
+      "deploy 옵션을 생략하면 dpl v2가 `<PROVIDER>_<OPTION>` 환경변수를 읽음 (값 없음)"
+     ],
+     "sources": [
+      "https://github.com/travis-ci/docs-travis-ci-com/blob/master/user/environment-variables.md#L30-L45",
+      "https://github.com/travis-ci/docs-travis-ci-com/blob/master/_includes/deploy/secrets.md"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. Travis가 쓰지 않는 key라 `$VAR`는 리터럴"
+  },
+  "`bitbucket-pipelines.yml`": {
+   "section_no": 27,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Bitbucket Pipelines",
+    "step 셸"
+   ],
+   "syntaxes": [
+    {
+     "id": "bitbucket_env_var",
+     "forms": [
+      "$DOCKER_HUB_PASSWORD",
+      "$AWS_SECRET_KEY",
+      "${API_KEY}"
+     ],
+     "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})",
+     "allowed_in": "step script, pipe variables, `image.username/password/email`, `image.aws.access-key/secret-key`",
+     "resolved_when": "step 실행/이미지 pull 시",
+     "name_shape": "영숫자+`_`, 숫자 시작 불가, 대소문자 구분",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "Windows 러너는 `$env:VAR`"
+     ],
+     "sources": [
+      "https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/",
+      "https://support.atlassian.com/bitbucket-cloud/docs/use-docker-images-as-build-environments/"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "bitbucket_yaml_template",
+     "forms": [
+      "${{IMAGE_NAME}}",
+      "${{ENVIRONMENT}}"
+     ],
+     "regex": "\\$\\{\\{[A-Za-z_][A-Za-z0-9_]*\\}\\}",
+     "allowed_in": "YAML 값 어디든 (image, caches, step name 등)",
+     "resolved_when": "파이프라인 YAML 처리 시",
+     "name_shape": "workspace/repository 변수, 일부 BITBUCKET_* 기본 변수",
+     "quoting": "-",
+     "pitfalls": [
+      "Secured 변수와 런타임 변수는 지원 안 됨 → `${{API_KEY}}`(secured)는 해석 안 됨",
+      "GitHub Actions의 `${{ secrets.X }}`와 모양이 비슷하지만 다른 문법 (공백·context 없음)"
+     ],
+     "sources": [
+      "https://support.atlassian.com/bitbucket-cloud/docs/variables-and-secrets/#yaml-templating"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. `${{VAR}}` 템플릿은 YAML 값 어디든 적용된다고 문서에 있으나 secured 변수는 불가"
+  },
+  "`azure-pipelines.yml`": {
+   "section_no": 28,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Azure Pipelines (template 컴파일 + agent 런타임)"
+   ],
+   "syntaxes": [
+    {
+     "id": "azure_macro",
+     "forms": [
+      "$(apiToken)",
+      "$(API_TOKEN)",
+      "$(Build.SourceBranch)",
+      "$(my-kv-secret)"
+     ],
+     "regex": "\\$\\([A-Za-z_][A-Za-z0-9._-]*\\)",
+     "allowed_in": "stages/jobs/steps의 task input과 다른 variable 값 (오른쪽 값만, key 불가). resources/trigger 등 컴파일 시 keyword는 불가",
+     "resolved_when": "각 task 실행 직전 agent가 치환 (없으면 그대로 남음)",
+     "name_shape": "문자/숫자/`.`/`_` (Key Vault 연결 시 `-` 포함 secret 이름)",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "secret 변수는 env로 자동 노출 안 됨 → `env: {TOKEN: $(apiToken)}`로 매핑",
+      "bash 안 `$(cmd)` 명령 치환과 같은 모양 (없는 변수면 그대로 셸로 감)",
+      "`endpoint`, `input`, `secret`, `path`, `securefile` 접두사 예약"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#understand-variable-syntax",
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#macro-syntax-variables",
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/set-secret-variables?view=azure-devops",
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/release/key-vault-in-own-project?view=azure-devops"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "azure_template_expression",
+     "forms": [
+      "${{ variables.apiToken }}",
+      "${{ variables['API_TOKEN'] }}",
+      "${{ parameters.apiToken }}"
+     ],
+     "regex": "\\$\\{\\{ *(?:variables|parameters)(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[['\\\"][^'\\\"]+['\\\"]\\]) *\\}\\}",
+     "allowed_in": "YAML 어디든 (key 포함)",
+     "resolved_when": "파이프라인 컴파일 시 (런타임 전)",
+     "name_shape": "변수/파라미터 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "secret 변수는 컴파일 시 값이 없음",
+      "GitHub Actions `${{ secrets.X }}`와 모양 비슷, Azure에는 secrets context 없음"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#template-expression-syntax"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "azure_runtime_expression",
+     "forms": [
+      "$[variables.apiToken]",
+      "$[ variables['API_TOKEN'] ]"
+     ],
+     "regex": "\\$\\[ *variables(?:\\.[A-Za-z_][A-Za-z0-9_]*|\\[['\\\"][^'\\\"]+['\\\"]\\]) *\\]",
+     "allowed_in": "variables 값과 condition 전체 (값 전체를 차지해야 함)",
+     "resolved_when": "런타임",
+     "name_shape": "변수 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "값 일부로 쓰면 리터럴"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/process/variables?view=azure-devops#runtime-expression-syntax"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "azure_variable_group",
+     "forms": [
+      "- group: prod-keyvault-secrets"
+     ],
+     "regex": "- group: [A-Za-z0-9 ._-]+",
+     "allowed_in": "`variables:` 리스트 항목",
+     "resolved_when": "실행 시 variable group(Key Vault 연결 가능) 값을 변수로 로드",
+     "name_shape": "variable group 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "값 없음, 참조"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/azure/devops/pipelines/release/key-vault-in-own-project?view=azure-devops"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. 최상위 임의 key는 task input이 아니라 macro 확장 대상 아님. `${{ }}` template 식은 YAML 어디든 컴파일 시 평가"
+  },
+  "`buildspec.yml`": {
+   "section_no": 29,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "AWS CodeBuild"
+   ],
+   "syntaxes": [
+    {
+     "id": "codebuild_parameter_store",
+     "forms": [
+      "/myapp/prod/api-token",
+      "/CodeBuild/dockerLoginPassword",
+      "api_token"
+     ],
+     "regex": "/?[a-zA-Z0-9_.\\-/]+",
+     "allowed_in": "`env.parameter-store.<KEY>` 값만",
+     "resolved_when": "빌드 시작 시 SSM 조회 후 환경변수 <KEY>로 주입",
+     "name_shape": "SSM 파라미터 이름 (경로형 `/a/b`)",
+     "quoting": "YAML 문자열",
+     "pitfalls": [
+      "다른 key에서는 그냥 경로 문자열"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html#build-spec.env.parameter-store"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    },
+    {
+     "id": "codebuild_secrets_manager",
+     "forms": [
+      "TestSecret:MY_SECRET_VAR",
+      "prod/app:api_token",
+      "prod/app:api_token:AWSCURRENT",
+      "arn:aws:secretsmanager:us-east-1:123456789012:secret:prod/app-AbCdEf:api_token"
+     ],
+     "regex": "(?:arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\\d{12}:secret:)?[A-Za-z0-9/_+=.@-]+(?::[^:\\s]*){0,3}",
+     "allowed_in": "`env.secrets-manager.<KEY>` 값만",
+     "resolved_when": "빌드 시작 시 Secrets Manager 조회",
+     "name_shape": "`<secret-id>:<json-key>:<version-stage>:<version-id>` (뒤 3개 선택)",
+     "quoting": "YAML 문자열 (예시는 큰따옴표)",
+     "pitfalls": [
+      "`env.variables`는 평문 (비밀 비권장 문서 명시)"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html#build-spec.env.secrets-manager"
+     ],
+     "kind": "reference",
+     "key_bound": true
+    },
+    {
+     "id": "shell_var_in_script",
+     "forms": [
+      "$API_TOKEN",
+      "${API_TOKEN}",
+      "\"$API_TOKEN\""
+     ],
+     "regex": "\\\"?\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})\\\"?",
+     "allowed_in": "script/run/commands 문자열 안 (러너 셸이 해석)",
+     "resolved_when": "job 실행 시 셸",
+     "name_shape": "환경변수 이름",
+     "quoting": "셸 인용 규칙",
+     "pitfalls": [
+      "Windows 러너 cmd는 `%VAR%`, PowerShell은 `$env:VAR`",
+      "script가 아닌 key 값의 `$VAR`는 이 CI가 확장하는 key 목록에 있을 때만 참조"
+     ],
+     "sources": [
+      "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_06_02"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. 참조 해석은 env.parameter-store / env.secrets-manager 아래에서만"
+  },
+  "`cloudbuild.yaml`": {
+   "section_no": 30,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Cloud Build"
+   ],
+   "syntaxes": [
+    {
+     "id": "gcb_substitution",
+     "forms": [
+      "$_API_URL",
+      "${_API_URL}",
+      "$PROJECT_ID",
+      "${PROJECT_ID}",
+      "$COMMIT_SHA",
+      "$BUILD_ID"
+     ],
+     "regex": "\\$(?:_[A-Z0-9_]+|\\{_[A-Z0-9_]+\\}|(?:PROJECT_ID|PROJECT_NUMBER|BUILD_ID|LOCATION|TRIGGER_NAME|COMMIT_SHA|REVISION_ID|SHORT_SHA|REPO_NAME|REPO_FULL_NAME|BRANCH_NAME|TAG_NAME|REF_NAME|TRIGGER_BUILD_CONFIG_PATH|SERVICE_ACCOUNT_EMAIL|SERVICE_ACCOUNT)\\b|\\{(?:PROJECT_ID|BUILD_ID|COMMIT_SHA|SHORT_SHA|BRANCH_NAME|TAG_NAME|LOCATION)\\})",
+     "allowed_in": "steps(args, env, dir 등)와 images 값",
+     "resolved_when": "빌드 시작 시",
+     "name_shape": "사용자 정의는 `_[A-Z0-9_]+`, built-in은 고정 목록",
+     "quoting": "따옴표 무관",
+     "pitfalls": [
+      "`$$`는 리터럴 `$` (`$$FOO` → `$FOO`)",
+      "dynamicSubstitutions: true일 때 bash 파라미터 확장 적용"
+     ],
+     "sources": [
+      "https://cloud.google.com/build/docs/configuring-builds/substitute-variable-values"
+     ],
+     "not_forms": [
+      "$$API_TOKEN"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "gcb_secret_manager",
+     "forms": [
+      "projects/my-project/secrets/api-token/versions/latest",
+      "projects/$PROJECT_ID/secrets/mySecret/versions/3",
+      "$$API_TOKEN"
+     ],
+     "regex": "projects/(?:[a-z][a-z0-9-]{4,28}[a-z0-9]|\\$PROJECT_ID|\\d+)/secrets/[A-Za-z0-9_-]+/versions/(?:latest|\\d+)|\\$\\$[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "`availableSecrets.secretManager[].versionName` 값 / step args 안 `$$VAR` + `secretEnv: [VAR]`",
+     "resolved_when": "빌드 시 Secret Manager 조회, step 실행 시 셸이 `$VAR` 확장",
+     "name_shape": "secret 리소스 경로 / env 이름",
+     "quoting": "args는 `$$`로 써야 Cloud Build 치환을 피하고 셸로 감",
+     "pitfalls": [
+      "`availableSecrets.inline[].kmsKeyName` + `envMap`은 KMS 암호문 (참조 아님)"
+     ],
+     "sources": [
+      "https://cloud.google.com/build/docs/securing-builds/use-secrets"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. 치환은 steps/images 값에 적용되므로 최상위 임의 key의 `$_X`는 해석 위치 아님(문서상 적용 범위가 steps·images)"
+  },
+  "`.drone.yml`": {
+   "section_no": 31,
+   "group": "CI/CD",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Drone (envsubst 사전 치환 → YAML 파싱)",
+    "Drone secret 확장 (vault/k8s/aws)"
+   ],
+   "syntaxes": [
+    {
+     "id": "drone_from_secret",
+     "forms": [
+      "from_secret: docker_password",
+      "{from_secret: api_token}"
+     ],
+     "regex": "\\{?from_secret: [A-Za-z0-9_.-]+\\}?",
+     "allowed_in": "`steps[].environment.<VAR>` 값, `steps[].settings.<key>` 값",
+     "resolved_when": "step 시작 시 secret 저장소에서 주입",
+     "name_shape": "secret 이름",
+     "quoting": "YAML 매핑",
+     "pitfalls": [
+      "`image_pull_secrets: [name]`도 secret 이름 참조"
+     ],
+     "sources": [
+      "https://docs.drone.io/secret/repository/",
+      "https://github.com/drone/drone-yaml/blob/master/yaml/param.go#L21-L23"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "drone_external_secret",
+     "forms": [
+      "get: {path: secrets/data/docker, name: password}"
+     ],
+     "regex": "get: \\{path: [^,}]+, name: [^,}]+\\}",
+     "allowed_in": "`kind: secret` 문서의 `get`",
+     "resolved_when": "실행 시 secret 확장이 외부 저장소 조회",
+     "name_shape": "경로 + key 이름",
+     "quoting": "YAML",
+     "pitfalls": [
+      "이 문서 `name:`으로 다시 from_secret 참조"
+     ],
+     "sources": [
+      "https://docs.drone.io/secret/external/vault/",
+      "https://github.com/drone/drone-yaml/blob/master/yaml/secret.go#L25-L42"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "drone_substitution",
+     "forms": [
+      "${DRONE_COMMIT_SHA}",
+      "${DRONE_COMMIT_SHA:0:8}",
+      "${DRONE_TAG##v}",
+      "${DRONE_BRANCH/\\//-}",
+      "${DRONE_TAG=latest}",
+      "${DRONE_TAG:-latest}"
+     ],
+     "regex": "\\$\\{#?DRONE_[A-Z0-9_]+(?:\\^\\^?|,,?|:\\d+(?::\\d+)?|##?[^}]*|%%?[^}]*|//?[^}]*|:?[=-][^}]*)?\\}",
+     "allowed_in": "파일 전체 텍스트 (YAML 파싱 전)",
+     "resolved_when": "파이프라인 파싱 전",
+     "name_shape": "repo/build 메타데이터 `DRONE_*`",
+     "quoting": "결과가 YAML 특수문자를 만들면 따옴표 필요",
+     "pitfalls": [
+      "`$${VAR}`는 리터럴 `${VAR}`",
+      "secret은 이 치환 대상 아님 (메타데이터만)"
+     ],
+     "sources": [
+      "https://docs.drone.io/pipeline/environment/substitution/",
+      "https://github.com/drone/envsubst/blob/master/readme.md"
+     ],
+     "not_forms": [
+      "$${GOARCH}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. from_secret은 environment/settings 아래에서만 해석. `${DRONE_*}`는 파일 어디든 치환"
+  },
+  "`~/.aws/credentials`": {
+   "section_no": 32,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "botocore / AWS CLI / AWS SDK (shared credentials file)"
+   ],
+   "syntaxes": [],
+   "none_reason": "botocore는 shared 파일을 configparser.RawConfigParser로 읽음 → `%(x)s` 보간 없음, `$VAR`도 리터럴. 키 값(aws_access_key_id 등)은 그대로 사용. credential_process/source_profile/role_arn 같은 간접 지정은 문서상 shared config 파일 설정",
+   "none_sources": [
+    "https://github.com/boto/botocore/blob/develop/botocore/configloader.py#L136-L150",
+    "https://docs.aws.amazon.com/sdkref/latest/guide/feature-process-credentials.html"
+   ],
+   "host_note": "생성기 host ini: `[group]` + `key = value`. 어떤 `$VAR`/`%(x)s`도 리터럴"
+  },
+  "`~/.aws/config`": {
+   "section_no": 33,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "botocore / AWS CLI / AWS SDK (shared config file)"
+   ],
+   "syntaxes": [
+    {
+     "id": "aws_credential_process",
+     "forms": [
+      "credential_process = /opt/bin/awscreds-custom --username helen",
+      "credential_process = \"/path/to/credentials.sh\" parameterWithoutSpaces \"parameter with spaces\"",
+      "credential_process = aws_signing_helper credential-process --certificate /etc/pki/cert.pem"
+     ],
+     "regex": "credential_process = (?:\\\"[A-Za-z0-9_./\\\\ -]+\\\"|[A-Za-z0-9_./\\\\-]+)(?: +(?:\\\"[^\\\"]*\\\"|[^\\s\\\"]+))*",
+     "allowed_in": "profile 섹션의 `credential_process`",
+     "resolved_when": "자격증명 필요 시 외부 명령 실행 (stdout JSON)",
+     "name_shape": "경로/파일명은 `A-Za-z0-9-_./\\` 와 공백만",
+     "quoting": "공백 있는 경로/인자는 큰따옴표",
+     "pitfalls": [
+      "문자열에 `$HOME`, `%USERPROFILE%` 같은 환경변수를 넣지 말 것, `~` 불가 (문서 명시)",
+      "provider chain에서 뒤쪽 순서"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/sdkref/latest/guide/feature-process-credentials.html"
+     ],
+     "not_forms": [
+      "credential_process = $HOME/bin/creds"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "aws_profile_indirection",
+     "forms": [
+      "source_profile = prod-base",
+      "credential_source = Ec2InstanceMetadata",
+      "credential_source = Environment",
+      "credential_source = EcsContainer",
+      "web_identity_token_file = /var/run/secrets/eks.amazonaws.com/serviceaccount/token",
+      "sso_session = my-sso"
+     ],
+     "regex": "source_profile = [A-Za-z0-9_.-]+|credential_source = (?:Environment|Ec2InstanceMetadata|EcsContainer)|web_identity_token_file = \\S+|sso_session = [A-Za-z0-9_.-]+",
+     "allowed_in": "profile 섹션 (role_arn과 함께)",
+     "resolved_when": "AssumeRole 시 다른 profile/환경/IMDS/토큰 파일 사용",
+     "name_shape": "profile 이름 / 고정 enum / 파일 경로",
+     "quoting": "따옴표 없음",
+     "pitfalls": [
+      "credential_source와 source_profile 동시 사용 불가"
+     ],
+     "sources": [
+      "https://docs.aws.amazon.com/sdkref/latest/guide/feature-assume-role-credentials.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini: 임의 `[group]` 섹션. RawConfigParser라 `$VAR`는 리터럴. 위 key들은 profile 섹션에서만 의미"
+  },
+  "GCP 서비스 계정 키 JSON": {
+   "section_no": 34,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "google-auth (service_account.Credentials.from_service_account_info)"
+   ],
+   "syntaxes": [],
+   "none_reason": "type=service_account 키 파일은 private_key, client_email 등을 그대로 읽는 고정 JSON. 치환/참조 문법 없음 (값이 키 자체)",
+   "none_sources": [
+    "https://github.com/googleapis/google-auth-library-python/blob/main/google/oauth2/service_account.py"
+   ],
+   "host_note": "생성기 host json: 추가 객체. 값의 `${X}`는 리터럴"
+  },
+  "`application_default_credentials.json`": {
+   "section_no": 35,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "google-auth (ADC: authorized_user / service_account / external_account / impersonated_service_account)"
+   ],
+   "syntaxes": [
+    {
+     "id": "gcp_external_account_credential_source",
+     "forms": [
+      "\"credential_source\": {\"file\": \"/var/run/saml/assertion/token\"}",
+      "\"credential_source\": {\"url\": \"http://localhost:5000/token\", \"format\": {\"type\": \"json\", \"subject_token_field_name\": \"id_token\"}}",
+      "\"credential_source\": {\"environment_id\": \"aws1\", \"region_url\": \"http://169.254.169.254/latest/meta-data/placement/availability-zone\", \"url\": \"http://169.254.169.254/latest/meta-data/iam/security-credentials\", \"regional_cred_verification_url\": \"https://sts.{region}.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15\"}",
+      "\"credential_source\": {\"executable\": {\"command\": \"/path/to/executable --arg1=value1\", \"timeout_millis\": 5000}}"
+     ],
+     "regex": "\\\"credential_source\\\": \\{\\\"(?:file|url|environment_id|executable)\\\": .*\\}",
+     "allowed_in": "type=external_account 파일의 `credential_source` (file / url+headers+format / environment_id aws1 / executable)",
+     "resolved_when": "토큰 요청 시 파일 읽기/URL 호출/AWS 서명/명령 실행 후 STS 교환",
+     "name_shape": "파일 경로, URL, `aws1`, 실행 명령",
+     "quoting": "JSON",
+     "pitfalls": [
+      "executable은 GOOGLE_EXTERNAL_ACCOUNT_ALLOW_EXECUTABLES=1 필요 (pluggable.py)",
+      "service_account_impersonation_url은 SA 이메일 참조 (비밀 아님)"
+     ],
+     "sources": [
+      "https://google.aip.dev/auth/4117",
+      "https://github.com/googleapis/google-auth-library-python/blob/main/google/auth/identity_pool.py",
+      "https://github.com/googleapis/google-auth-library-python/blob/main/google/auth/pluggable.py"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host json: 추가 객체. credential_source 밖 값은 리터럴"
+  },
+  "`~/.azure/`": {
+   "section_no": 36,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Azure CLI (MSAL 캐시 JSON, azureProfile.json)",
+    "knack config (`~/.azure/config` INI)"
+   ],
+   "syntaxes": [
+    {
+     "id": "knack_configparser_interpolation",
+     "forms": [
+      "%(account)s",
+      "%(storage_key)s"
+     ],
+     "regex": "%\\([A-Za-z0-9_.-]+\\)s",
+     "allowed_in": "`~/.azure/config` INI 값만 (JSON 파일 아님)",
+     "resolved_when": "az 실행 시 configparser.ConfigParser(BasicInterpolation)가 읽을 때",
+     "name_shape": "같은 섹션 또는 DEFAULT의 옵션 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "`%%`는 리터럴 `%`; 단독 `%`가 든 값은 InterpolationSyntaxError",
+      "같은 파일 안 다른 값 참조일 뿐 외부 비밀 저장소 아님",
+      "환경변수 `AZURE_<SECTION>_<KEY>`가 파일 값을 덮어씀 (파일 밖)"
+     ],
+     "sources": [
+      "https://github.com/microsoft/knack/blob/dev/knack/config.py#L193",
+      "https://docs.python.org/3/library/configparser.html#configparser.BasicInterpolation",
+      "https://learn.microsoft.com/en-us/cli/azure/azure-cli-configuration"
+     ],
+     "reader": "knack (az config)",
+     "kind": "reference"
+    }
+   ],
+   "none_reason": "JSON 파일(msal_token_cache.json, azureProfile.json, service_principal_entries.json)은 MSAL/CLI가 쓰는 캐시. 치환·참조 문법 없음",
+   "host_note": "생성기 host json: 이 섹션 파일은 JSON만 생성 → 참조 문법 없음 (INI config의 %(x)s만 예외)"
+  },
+  "`~/.oci/config`": {
+   "section_no": 37,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini_tight"
+    ]
+   },
+   "readers": [
+    "OCI SDK/CLI (configparser.ConfigParser(interpolation=None))"
+   ],
+   "syntaxes": [
+    {
+     "id": "oci_file_path_refs",
+     "forms": [
+      "key_file = ~/.oci/oci_api_key.pem",
+      "security_token_file = ~/.oci/sessions/DEFAULT/token"
+     ],
+     "regex": "(?:key_file|security_token_file) ?= ?[~/]\\S+",
+     "allowed_in": "`key_file`, `security_token_file` 값",
+     "resolved_when": "SDK 로드 시 파일 읽음 (`~` expanduser)",
+     "name_shape": "파일 경로",
+     "quoting": "따옴표 없음",
+     "pitfalls": [
+      "interpolation=None이라 `%(x)s`, `$VAR` 모두 리터럴"
+     ],
+     "sources": [
+      "https://github.com/oracle/oci-python-sdk/blob/master/src/oci/config.py#L105",
+      "https://docs.oracle.com/en-us/iaas/Content/API/Concepts/sdkconfig.htm"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini_tight: `[group]` key=value. 참조 해석 없음"
+  },
+  "`~/.s3cfg`": {
+   "section_no": 38,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "s3cmd (자체 ConfigParser, S3/Config.py)"
+   ],
+   "syntaxes": [
+    {
+     "id": "s3cmd_env_reference",
+     "forms": [
+      "$AWS_SECRET_ACCESS_KEY",
+      "$S3_ACCESS_KEY"
+     ],
+     "regex": "\\$[^\\s{}]+",
+     "allowed_in": "s3cmd가 아는 옵션(option_list)의 값 전체",
+     "resolved_when": "설정 로드 시 update_option이 `os.getenv(value[1:])`로 치환",
+     "name_shape": "환경변수 이름 (`$` 뒤 전부)",
+     "quoting": "값 전체가 `$`로 시작해야 함 (따옴표로 감싼 값도 따옴표 제거 후 판정)",
+     "pitfalls": [
+      "`${VAR}`는 `{VAR}`라는 이름을 찾음 (중괄호 미지원)",
+      "`prefix$VAR` 처럼 중간의 `$`는 리터럴",
+      "알 수 없는 key(임의 섹션 key)는 update_option을 거치지 않음"
+     ],
+     "sources": [
+      "https://github.com/s3tools/s3cmd/blob/master/S3/Config.py#L585-L591",
+      "https://github.com/s3tools/s3cmd/blob/master/S3/Config.py#L654-L684"
+     ],
+     "not_forms": [
+      "${AWS_SECRET_ACCESS_KEY}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini: 임의 `[group]` 섹션의 임의 key → s3cmd 옵션이 아니라 env 참조 해석 안 됨 (리터럴)"
+  },
+  "`~/.boto`": {
+   "section_no": 39,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini_colon"
+    ]
+   },
+   "readers": [
+    "boto 2 / gsutil (boto.pyami.config: py3 configparser.ConfigParser)"
+   ],
+   "syntaxes": [
+    {
+     "id": "boto_configparser_interpolation",
+     "forms": [
+      "%(working_dir)s/keys/app.json",
+      "%(gs_secret_access_key)s"
+     ],
+     "regex": "[^\\s%]*%\\([A-Za-z0-9_.-]+\\)s[^\\s%]*",
+     "allowed_in": "값 어디든",
+     "resolved_when": "boto Config 로드 시 BasicInterpolation",
+     "name_shape": "같은 섹션 또는 DEFAULT 옵션 (기본값 working_dir, debug)",
+     "quoting": "-",
+     "pitfalls": [
+      "`%%`는 리터럴 `%`",
+      "파일 안 다른 값 참조 (외부 비밀 아님)",
+      "`gs_service_key_file`/`gs_service_client_id`는 키 파일 경로 참조"
+     ],
+     "sources": [
+      "https://github.com/boto/boto/blob/develop/boto/compat.py#L64-L70",
+      "https://github.com/boto/boto/blob/develop/boto/pyami/config.py#L52-L56",
+      "https://docs.python.org/3/library/configparser.html#configparser.BasicInterpolation"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini_colon: `[group]` key: value. BasicInterpolation이라 `%(x)s`는 실제로 해석, 미정의면 오류"
+  },
+  "`rclone.conf`": {
+   "section_no": 40,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "rclone"
+   ],
+   "syntaxes": [
+    {
+     "id": "rclone_file_option_expansion",
+     "forms": [
+      "${RCLONE_CONFIG_DIR}/sa.json",
+      "~/.config/rclone/sa.json",
+      "$HOME/keys/sa.json"
+     ],
+     "regex": "(?:~|\\$\\{?[A-Za-z_][A-Za-z0-9_]*\\}?)/[^\\s]+",
+     "allowed_in": "파일 경로 옵션(drive `service_account_file` 등 문서에 'environment variables ... expanded'가 적힌 옵션)만",
+     "resolved_when": "백엔드 초기화 시",
+     "name_shape": "환경변수 이름 / `~`",
+     "quoting": "따옴표 없음",
+     "pitfalls": [
+      "일반 옵션 값(pass, token 등)은 확장 안 함",
+      "`pass`는 `rclone obscure`로 가린 값 (참조 아님)",
+      "`env_auth = true`는 env/IMDS 자격증명을 쓰라는 스위치 (값 없음)"
+     ],
+     "sources": [
+      "https://rclone.org/drive/#drive-service-account-file",
+      "https://rclone.org/s3/",
+      "https://rclone.org/docs/"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini: 임의 `[group]` (remote로 해석됨). 임의 key 값의 `${X}`는 리터럴"
+  },
+  "`~/.netrc`": {
+   "section_no": 41,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "netrc"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "curl (lib/netrc.c)",
+    "GNU inetutils ftp"
+   ],
+   "syntaxes": [],
+   "none_reason": "문법이 machine/login/password/account/macdef 토큰과 LITERAL(공백 없는 문자열 또는 따옴표 문자열)뿐. 치환·참조 문법 없음 (macdef는 ftp 매크로 본문)",
+   "none_sources": [
+    "https://github.com/curl/curl/blob/master/lib/netrc.c#L48-L70"
+   ],
+   "host_note": "NO_HOST(netrc)"
+  },
+  "`~/.git-credentials`": {
+   "section_no": 42,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "git-credentials"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "git credential-store"
+   ],
+   "syntaxes": [],
+   "none_reason": "한 줄에 URL 하나 `https://user:pass@host` 평문. 치환 문법 없음 (helper 지정은 .gitconfig의 credential.helper)",
+   "none_sources": [
+    "https://git-scm.com/docs/git-credential-store#_storage_format"
+   ],
+   "host_note": "NO_HOST(git-credentials)"
+  },
+  "`~/.vault-token`": {
+   "section_no": 43,
+   "group": "클라우드 CLI 자격증명",
+   "generator": {
+    "formats": [
+     "raw"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Vault CLI 내부 token helper"
+   ],
+   "syntaxes": [],
+   "none_reason": "파일 내용 전체가 토큰 하나(TrimSpace). 참조 문법 없음. 외부 helper는 `~/.vault`의 `token_helper = \"/path\"`로 지정 (다른 파일)",
+   "none_sources": [
+    "https://github.com/hashicorp/vault/blob/main/api/tokenhelper/helper_internal.go",
+    "https://developer.hashicorp.com/vault/docs/commands/token-helper"
+   ],
+   "host_note": "NO_HOST(raw)"
+  },
+  "`~/.npmrc`": {
+   "section_no": 44,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "npmrc"
+    ],
+    "host_styles": [
+     "npmrc"
+    ]
+   },
+   "readers": [
+    "npm (@npmcli/config)",
+    "pnpm",
+    "bun"
+   ],
+   "syntaxes": [
+    {
+     "id": "npmrc_env_replace",
+     "forms": [
+      "${NPM_TOKEN}",
+      "${NPM_TOKEN?}",
+      "//registry.npmjs.org/:_authToken=${NPM_TOKEN}",
+      "//${REGISTRY_HOST}/:_authToken=${NPM_TOKEN}"
+     ],
+     "regex": "(?:[^\\s=]*=)?[^\\s=$]*(?<!\\\\)\\$\\{[^${}?\\s]+\\??\\}(?:[^\\s$]*\\$\\{[^${}?\\s]+\\??\\})*[^\\s]*",
+     "allowed_in": "값과 key 모두 (npm은 key에도 envReplace 적용)",
+     "resolved_when": "npm/pnpm/bun이 설정 로드 시",
+     "name_shape": "`${` 와 `}` 사이 `$`/`{`/`}`/`?` 아닌 문자열 (보통 대문자 환경변수)",
+     "quoting": "따옴표 없음",
+     "pitfalls": [
+      "`$NPM_TOKEN`(중괄호 없음)은 치환 안 됨 (리터럴)",
+      "미설정이면 `${X}`가 그대로 남음, `${X?}`는 빈 문자열",
+      "`\\${X}`는 리터럴 `${X}`",
+      "`${X:-default}` 같은 기본값 문법 없음 (`:-`가 이름 일부가 됨)",
+      "pnpm tokenHelper(`<URL>:tokenHelper=/abs/path`)는 사용자 수준 파일에서만 읽는 토큰 명령 경로"
+     ],
+     "sources": [
+      "https://github.com/npm/cli/blob/latest/docs/lib/content/configuring-npm/npmrc.md#L23-L35",
+      "https://github.com/npm/cli/blob/latest/workspaces/config/lib/env-replace.js",
+      "https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js#L646-L648",
+      "https://github.com/npm/cli/blob/latest/workspaces/config/lib/parse-field.js#L55",
+      "https://pnpm.io/npmrc",
+      "https://bun.com/docs/pm/npmrc"
+     ],
+     "not_forms": [
+      "$NPM_TOKEN",
+      "\\${NPM_TOKEN}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host npmrc: `group.key=value`. `${X}`는 key/값 모두 실제 치환"
+  },
+  "`.yarnrc.yml`": {
+   "section_no": 45,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Yarn Berry (v2+)"
+   ],
+   "syntaxes": [
+    {
+     "id": "yarnrc_env_expansion",
+     "forms": [
+      "${NPM_TOKEN}",
+      "${NPM_TOKEN:-}",
+      "${NPM_TOKEN:-fallback}",
+      "${NPM_TOKEN-fallback}",
+      "${HOME}/.yarn/berry",
+      "${A:-${B}}"
+     ],
+     "regex": "[^\\s$]*\\$\\{[a-zA-Z]\\w*(?:(?::-|-)(?:[^{}]|\\$\\{[^{}]*\\})*)?\\}[^\\s]*",
+     "allowed_in": "설정 값 문자열",
+     "resolved_when": "yarn이 .yarnrc.yml 로드 시",
+     "name_shape": "`[a-zA-Z]\\w*` (영문자로 시작)",
+     "quoting": "YAML 문자열 (값이 `${`로 시작해도 plain 가능, 보통 큰따옴표)",
+     "pitfalls": [
+      "`${NAME}`은 미설정이면 오류 (npm과 다름)",
+      "`$`, `\\`, `}`는 `\\`로 이스케이프",
+      "`$NAME`(중괄호 없음)은 문법 아님",
+      "인식 못 하는 `${`는 오류"
+     ],
+     "sources": [
+      "https://yarnpkg.com/configuration/yarnrc",
+      "https://github.com/yarnpkg/berry/blob/master/packages/yarnpkg-core/sources/miscUtils.ts#L473-L478"
+     ],
+     "not_forms": [
+      "$NPM_TOKEN"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 key. 값 치환은 모든 설정 값 문자열에 적용"
+  },
+  "`~/.pypirc`": {
+   "section_no": 46,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini_colon"
+    ]
+   },
+   "readers": [
+    "twine (configparser.RawConfigParser)",
+    "keyring (password 생략 시)"
+   ],
+   "syntaxes": [],
+   "none_reason": "twine은 RawConfigParser로 읽어 `%(x)s`/`$VAR` 모두 리터럴. password를 생략하면 keyring 또는 TWINE_PASSWORD 환경변수를 씀(파일 밖)",
+   "none_sources": [
+    "https://github.com/pypa/twine/blob/main/twine/utils.py#L53-L60",
+    "https://packaging.python.org/en/latest/specifications/pypirc/"
+   ],
+   "host_note": "생성기 host ini_colon: 리터럴"
+  },
+  "`pip.conf`": {
+   "section_no": 47,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini_colon"
+    ]
+   },
+   "readers": [
+    "pip (configparser.RawConfigParser)"
+   ],
+   "syntaxes": [],
+   "none_reason": "pip 설정 파일은 RawConfigParser(_RawConfigParser)로 읽음 → 보간 없음. 자격증명은 URL 안 `user:pass@` 평문이거나 keyring 조회. `${VAR}` 확장은 requirements 파일 기능이지 pip.conf 기능 아님(pip.conf 문서에 없음)",
+   "none_sources": [
+    "https://github.com/pypa/pip/blob/main/src/pip/_internal/configuration.py#L96-L97",
+    "https://pip.pypa.io/en/stable/topics/configuration/",
+    "https://pip.pypa.io/en/stable/topics/authentication/#keyring-support"
+   ],
+   "host_note": "생성기 host ini_colon: 리터럴"
+  },
+  "`~/.m2/settings.xml`": {
+   "section_no": 48,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "xml"
+    ],
+    "host_styles": [
+     "xml"
+    ]
+   },
+   "readers": [
+    "Maven (settings builder)"
+   ],
+   "syntaxes": [
+    {
+     "id": "maven_settings_interpolation",
+     "forms": [
+      "${env.MAVEN_REPO_PASSWORD}",
+      "${env.NEXUS_TOKEN}",
+      "${user.home}/.m2/keys/deploy.pem",
+      "${deploy.password}"
+     ],
+     "regex": "[^\\s<>$]*\\$\\{(?:env\\.[A-Za-z_][A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_.-]*)\\}[^\\s<>]*",
+     "allowed_in": "settings.xml 요소 텍스트 (servers/server/password 등)",
+     "resolved_when": "Maven 실행 시 settings 로드",
+     "name_shape": "`env.<환경변수>` 또는 시스템 속성 (`-Dname=`)",
+     "quoting": "XML 텍스트",
+     "pitfalls": [
+      "settings.xml profiles에 정의한 property는 settings.xml 보간에 쓸 수 없음 (문서 명시)",
+      "`{...}` 중괄호 base64는 settings-security.xml 마스터 비밀번호로 암호화한 값 (참조 아님)"
+     ],
+     "sources": [
+      "https://maven.apache.org/settings.html#quick-overview",
+      "https://maven.apache.org/guides/mini/guide-encryption.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "maven_encrypted_password",
+     "forms": [
+      "{jSMOWnoPFgsHVpMvz5VrIt5kRbzGpI8u+9EF1iFQyJQ=}"
+     ],
+     "regex": "\\{[A-Za-z0-9+/]+=*\\}",
+     "allowed_in": "server password 텍스트",
+     "resolved_when": "Maven이 마스터 비밀번호로 복호화",
+     "name_shape": "-",
+     "quoting": "XML 텍스트",
+     "pitfalls": [
+      "참조가 아니라 암호문"
+     ],
+     "sources": [
+      "https://maven.apache.org/guides/mini/guide-encryption.html"
+     ],
+     "kind": "ciphertext"
+    }
+   ],
+   "host_note": "생성기 host xml: 임의 element/attribute. settings.xml 보간은 파일 전체 텍스트에 적용되는 것으로 문서화(`contents ... can be interpolated`)"
+  },
+  "`gradle.properties`": {
+   "section_no": 49,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "properties"
+    ],
+    "host_styles": [
+     "properties"
+    ]
+   },
+   "readers": [
+    "Gradle (java.util.Properties)"
+   ],
+   "syntaxes": [],
+   "none_reason": "Gradle은 gradle.properties를 Java Properties로 읽어 프로젝트 속성으로 넣음. 값 보간 문법은 문서에 없음 (`${X}`는 리터럴). 환경변수 주입은 파일 밖 ORG_GRADLE_PROJECT_<name>",
+   "none_sources": [
+    "https://docs.gradle.org/current/userguide/build_environment.html"
+   ],
+   "host_note": "생성기 host properties: 리터럴. 빌드 스크립트에서 `System.getenv(...)`를 쓰는 것은 .gradle 파일 기능"
+  },
+  "`NuGet.config`": {
+   "section_no": 50,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "xml"
+    ],
+    "host_styles": [
+     "xml"
+    ]
+   },
+   "readers": [
+    "NuGet (dotnet, nuget.exe, MSBuild)"
+   ],
+   "syntaxes": [
+    {
+     "id": "nuget_env_var",
+     "forms": [
+      "%NUGET_FEED_PASSWORD%",
+      "%ContosoPassword%",
+      "$NUGET_FEED_PASSWORD"
+     ],
+     "regex": "%[A-Za-z_][A-Za-z0-9_]*%|\\$[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "모든 value 속성 (`<add key=... value=...>`, packageSourceCredentials의 Username/ClearTextPassword 등)",
+     "resolved_when": "NuGet이 설정 읽을 때 (3.4+)",
+     "name_shape": "환경변수 이름",
+     "quoting": "XML 속성 값",
+     "pitfalls": [
+      "문서: Windows `%VAR%`, Mac/Linux `$VAR`",
+      "`Password`(ClearText 아님)는 DPAPI 암호문 (Windows 전용)",
+      "`${VAR}` 형식은 문서에 없음"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/nuget/consume-packages/configuring-nuget-behavior",
+      "https://learn.microsoft.com/en-us/nuget/reference/nuget-config-file#packagesourcecredentials"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host xml: 임의 element. NuGet은 정해진 section의 `<add>`만 읽으므로 임의 element의 `%X%`는 해석 위치 아님"
+  },
+  "Composer `auth.json`": {
+   "section_no": 51,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Composer"
+   ],
+   "syntaxes": [],
+   "none_reason": "auth.json(http-basic, github-oauth, bearer 등)은 JSON 값 그대로 사용. Composer의 `{$key}` 치환과 `~`/`$HOME` 확장은 문자열 config 값(주로 *-dir)에만 적용되고 auth 배열 값에는 적용 안 됨. 파일 밖 대안은 COMPOSER_AUTH 환경변수",
+   "none_sources": [
+    "https://github.com/composer/composer/blob/main/src/Composer/Config.php#L636-L645",
+    "https://github.com/composer/composer/blob/main/src/Composer/Config.php#L380-L392",
+    "https://getcomposer.org/doc/articles/authentication-for-private-packages.md"
+   ],
+   "host_note": "생성기 host json: 리터럴"
+  },
+  "`~/.gem/credentials`": {
+   "section_no": 52,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "RubyGems (Gem::ConfigFile, YAML)"
+   ],
+   "syntaxes": [],
+   "none_reason": "RubyGems는 credentials 파일을 YAML로만 읽음 (ERB/치환 없음). 키 값이 그대로 API key. 대안은 GEM_HOST_API_KEY 환경변수",
+   "none_sources": [
+    "https://github.com/rubygems/rubygems/blob/master/lib/rubygems/config_file.rb"
+   ],
+   "host_note": "생성기 host yaml: 리터럴"
+  },
+  "`prometheus.yml`": {
+   "section_no": 53,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Prometheus server"
+   ],
+   "syntaxes": [
+    {
+     "id": "prometheus_external_labels_env",
+     "forms": [
+      "${CLUSTER}",
+      "$CLUSTER",
+      "${REGION}-prod"
+     ],
+     "regex": "[^\\s$]*\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\})[^\\s]*",
+     "allowed_in": "`global.external_labels` 값만",
+     "resolved_when": "설정 로드 시 (미정의 변수는 빈 문자열)",
+     "name_shape": "환경변수 이름",
+     "quoting": "YAML 문자열",
+     "pitfalls": [
+      "`$$`는 리터럴 `$`",
+      "그 밖의 필드(password, bearer token 등)의 `${X}`는 리터럴"
+     ],
+     "sources": [
+      "https://github.com/prometheus/prometheus/blob/main/docs/configuration/configuration.md#L84-L92"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "prometheus_file_fields",
+     "forms": [
+      "password_file: /etc/prometheus/secrets/password",
+      "credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token",
+      "client_secret_file: /etc/prometheus/oauth2_secret"
+     ],
+     "regex": "(?:password|credentials|auth_token|client_secret|username|key|secret_key|key_passphrase|client_certificate_key)_file: \\S+",
+     "allowed_in": "`*_file` 필드 (basic_auth.password_file, authorization.credentials_file, oauth2.client_secret_file, tls_config.key_file 등)",
+     "resolved_when": "scrape/요청 시 파일 읽음",
+     "name_shape": "파일 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "`<secret>` 필드(password 등)와 짝: 같은 블록에 둘 다 쓰면 안 됨"
+     ],
+     "sources": [
+      "https://github.com/prometheus/prometheus/blob/main/docs/configuration/configuration.md"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. external_labels 밖이라 `${X}`는 리터럴"
+  },
+  "`alertmanager.yml`": {
+   "section_no": 54,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Alertmanager"
+   ],
+   "syntaxes": [
+    {
+     "id": "alertmanager_file_fields",
+     "forms": [
+      "slack_api_url_file: /etc/alertmanager/slack_url",
+      "smtp_auth_password_file: /run/secrets/smtp",
+      "opsgenie_api_key_file: /etc/alertmanager/opsgenie",
+      "telegram_bot_token_file: /run/secrets/tg",
+      "victorops_api_key_file: /run/secrets/vo",
+      "wechat_api_secret_file: /run/secrets/wechat"
+     ],
+     "regex": "(?:alert_source_token|api_key|api_secret|api_url|app_token|auth_password|auth_secret|bot_token|chat_id|client_secret|credentials|mattermost_webhook_url|opsgenie_api_key|password|rocketchat_token|rocketchat_token_id|slack_api_url|slack_app_token|smtp_auth_password|smtp_auth_secret|telegram_bot_token|victorops_api_key|webhook_url|wechat_api_secret)_file: \\S+",
+     "allowed_in": "`global`과 receiver 설정의 `*_file` 필드",
+     "resolved_when": "알림 전송 시 파일 읽음",
+     "name_shape": "파일 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "`{{ .CommonLabels.x }}`는 알림 본문 Go 템플릿(`<tmpl_string>`)이지 비밀 참조 아님",
+      "환경변수 확장 문법 없음 (문서에 없음)"
+     ],
+     "sources": [
+      "https://github.com/prometheus/alertmanager/blob/main/docs/configuration.md"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵 → 리터럴"
+  },
+  "`grafana.ini`": {
+   "section_no": 55,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "Grafana server"
+   ],
+   "syntaxes": [
+    {
+     "id": "grafana_variable_expansion",
+     "forms": [
+      "$__env{GF_DB_PASSWORD}",
+      "${GF_DB_PASSWORD}",
+      "$__file{/etc/secrets/gf_sql_password}",
+      "$__vault{kv:secret/grafana/smtp:password}",
+      "$__vault{database:database/creds/grafana:username}",
+      "$__env{LOGDIR}/grafana"
+     ],
+     "regex": "[^\\s$]*\\$(?:__env\\{[A-Za-z_][A-Za-z0-9_]*\\}|__file\\{[^}]+\\}|__vault\\{[a-z]+:[^:}]+:[^}]+\\}|\\{[A-Za-z_][A-Za-z0-9_]*\\})[^\\s]*",
+     "allowed_in": "모든 옵션 값",
+     "resolved_when": "grafana-server 시작 시",
+     "name_shape": "env: 환경변수 이름; file: 경로(앞뒤 공백 제거); vault: `<engine>:<path>:<field>`",
+     "quoting": "INI 값",
+     "pitfalls": [
+      "`$__vault`는 Enterprise 전용",
+      "`$VAR`(중괄호 없음)는 문서에 없음",
+      "GF_<SECTION>_<KEY> 환경변수는 파일 밖 덮어쓰기 (`__FILE` 접미사도 있음)"
+     ],
+     "sources": [
+      "https://github.com/grafana/grafana/blob/main/docs/sources/setup-grafana/configure-grafana/_index.md#L127-L170",
+      "https://github.com/grafana/grafana/blob/main/docs/sources/setup-grafana/configure-security/configure-database-encryption/integrate-with-hashicorp-vault/index.md#L66-L100"
+     ],
+     "not_forms": [
+      "$GF_DB_PASSWORD"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini: 임의 `[group]` 섹션. 확장은 '모든 옵션'에 적용된다고 문서화 → 임의 key 값도 문법상 해석"
+  },
+  "`datadog.yaml`": {
+   "section_no": 56,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Datadog Agent (secret backend)"
+   ],
+   "syntaxes": [
+    {
+     "id": "datadog_enc_secret",
+     "forms": [
+      "ENC[datadog_api_key]",
+      "ENC[/DatadogAgent/Production/ApiKey]",
+      "ENC[My-Secrets;prodApiKey]",
+      "ENC[file@/run/secrets/db_prod_password]",
+      "ENC[k8s_secret@namespace/secret-name/key]",
+      "ENC[datadog-keys;api_key;1]"
+     ],
+     "regex": "ENC\\[[^\\[\\]\\s]+\\]",
+     "allowed_in": "datadog.yaml 과 check 설정 값 (secret_* 설정은 불가)",
+     "resolved_when": "Agent 시작 시 secret_backend_command / 내장 backend로 조회",
+     "name_shape": "handle 문자열 (backend별: 이름, `secret;key`, `file@/path`, `k8s_secret@ns/name/key`)",
+     "quoting": "check 설정 예시는 큰따옴표",
+     "pitfalls": [
+      "`ENC[]` 자체를 secret_backend_command 등 secret_* 에 쓸 수 없음",
+      "Autodiscovery `%%env_VAR%%`는 integration 템플릿 문법 (datadog.yaml 값 아님)"
+     ],
+     "sources": [
+      "https://docs.datadoghq.com/agent/configuration/secrets-management/",
+      "https://docs.datadoghq.com/containers/guide/template_variables/"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. ENC[]는 Agent 설정 값 전반에 적용 (문서상 secret_* 예외만 명시)"
+  },
+  "`newrelic.yml`": {
+   "section_no": 57,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "New Relic Ruby agent (ERB 처리 후 YAML)",
+    "New Relic Java agent"
+   ],
+   "syntaxes": [
+    {
+     "id": "newrelic_ruby_erb",
+     "forms": [
+      "<%= ENV['NEW_RELIC_LICENSE_KEY'] %>",
+      "<%= ENV.fetch('NEW_RELIC_LICENSE_KEY') %>",
+      "'<%= license_key %>'"
+     ],
+     "regex": "'?<%=\\s*(?:ENV\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1\\]|ENV\\.fetch\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\2[^)]*\\)|[a-z_]+)\\s*%>'?",
+     "allowed_in": "YAML 값 어디든 (Ruby agent: ERB 결과를 YAML로 파싱)",
+     "resolved_when": "Ruby 앱 시작 시 agent가 ERB 평가",
+     "name_shape": "Ruby 식",
+     "quoting": "결과가 YAML 문자열이 되도록 따옴표 권장",
+     "pitfalls": [
+      "Java agent 기본 newrelic.yml에도 `license_key: '<%= license_key %>'` 자리표시자가 있으나 Java agent가 ERB를 평가한다는 근거는 찾지 못함",
+      "주석 줄의 ERB는 무시 (process_erb가 주석 줄을 지움)",
+      "NEW_RELIC_LICENSE_KEY 환경변수는 파일 밖 대안"
+     ],
+     "sources": [
+      "https://github.com/newrelic/newrelic-ruby-agent/blob/dev/lib/new_relic/agent/configuration/yaml_source.rb#L95-L110",
+      "https://github.com/newrelic/newrelic-java-agent/blob/main/newrelic-agent/src/main/resources/newrelic.yml#L16"
+     ],
+     "reader": "New Relic Ruby agent",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. Ruby agent라면 ERB는 파일 전체에 적용"
+  },
+  "`filebeat.yml`": {
+   "section_no": 58,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_dotted"
+    ]
+   },
+   "readers": [
+    "Filebeat / libbeat (go-ucfg)"
+   ],
+   "syntaxes": [
+    {
+     "id": "beats_env_keystore",
+     "forms": [
+      "${ES_PWD}",
+      "${ES_PWD:changeme}",
+      "${ES_PWD:?You need to set ES_PWD}",
+      "'${ES_HOSTS}'"
+     ],
+     "regex": "'?\\$\\{[A-Za-z_][A-Za-z0-9_.]*(?::\\?[^}]*|:[^}]*)?\\}'?",
+     "allowed_in": "모든 설정 값",
+     "resolved_when": "시작 시 YAML 파싱 전 치환 (keystore key도 같은 문법, keystore가 우선)",
+     "name_shape": "환경변수 이름 또는 keystore key (대소문자 구분)",
+     "quoting": "필요하면 따옴표",
+     "pitfalls": [
+      "`$${`/`$}`로 이스케이프",
+      "기본값 구분자는 `:` (`:-` 아님): `${X:-d}`는 기본값 `-d`",
+      "미정의 + 기본값 없음 → 빈 문자열"
+     ],
+     "sources": [
+      "https://www.elastic.co/guide/en/beats/filebeat/current/using-environ-vars.html",
+      "https://www.elastic.co/guide/en/beats/filebeat/current/keystore.html"
+     ],
+     "not_forms": [
+      "$${ES_PWD}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_dotted: 최상위 `group.key: value`. 치환은 파일 전체에 적용"
+  },
+  "`logstash.conf` (플러그인 옵션)": {
+   "section_no": 59,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "logstash"
+    ],
+    "host_styles": [
+     "logstash"
+    ]
+   },
+   "readers": [
+    "Logstash pipeline config"
+   ],
+   "syntaxes": [
+    {
+     "id": "logstash_env_keystore",
+     "forms": [
+      "${ES_PWD}",
+      "${TCP_PORT:54321}",
+      "\"${HOME}/file.log\""
+     ],
+     "regex": "\\\"?[^\\\"\\s$]*\\$\\{[A-Za-z_][A-Za-z0-9_.]*(?::[^}]*)?\\}[^\\\"\\s]*\\\"?",
+     "allowed_in": "플러그인 옵션 값 (string, number, boolean, array, hash 모두)",
+     "resolved_when": "Logstash 시작 시 (keystore 먼저, 그다음 환경변수)",
+     "name_shape": "환경변수/keystore key (대소문자 구분)",
+     "quoting": "보통 큰따옴표 문자열",
+     "pitfalls": [
+      "미정의 변수는 설정 오류",
+      "`%{field}`/`%{[a][b]}`는 이벤트 필드 sprintf (비밀 참조 아님)",
+      "config.string 주석 안 `${}`도 평가됨"
+     ],
+     "sources": [
+      "https://www.elastic.co/guide/en/logstash/current/environment-variables.html",
+      "https://www.elastic.co/guide/en/logstash/current/keystore.html",
+      "https://www.elastic.co/guide/en/logstash/current/event-dependent-configuration.html"
+     ],
+     "not_forms": [
+      "%{[api][token]}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host logstash: `mutate { add_field => { \"key\" => \"v\" } }` — 문서 예시와 같은 위치(add_field hash 값)라 `${X}`는 실제 치환"
+  },
+  "`logstash.yml` / keystore (짧게)": {
+   "section_no": 60,
+   "group": "패키지 레지스트리 / 모니터링",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_dotted"
+    ]
+   },
+   "readers": [
+    "Logstash settings"
+   ],
+   "syntaxes": [
+    {
+     "id": "logstash_yml_env_keystore",
+     "forms": [
+      "${ES_PWD}",
+      "${BATCH_DELAY:50}",
+      "\"node_${LS_NODE_NAME}\""
+     ],
+     "regex": "\\\"?[^\\\"\\s$]*\\$\\{[A-Za-z_][A-Za-z0-9_.]*(?::[^}]*)?\\}[^\\\"\\s]*\\\"?",
+     "allowed_in": "setting 값",
+     "resolved_when": "Logstash 시작 시 (keystore 우선)",
+     "name_shape": "환경변수/keystore key",
+     "quoting": "-",
+     "pitfalls": [
+      "pipelines.yml과 `-e`에서는 keystore 참조 미지원 (문서 명시)"
+     ],
+     "sources": [
+      "https://www.elastic.co/guide/en/logstash/current/logstash-settings-file.html",
+      "https://www.elastic.co/guide/en/logstash/current/keystore.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_dotted: `group.key: value`. `${X}`는 setting 값에서 치환"
+  },
+  "`application.yml` / `application.properties` (Spring Boot)": {
+   "section_no": 61,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "properties",
+     "yaml"
+    ],
+    "host_styles": [
+     "properties",
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Spring Boot Environment (property placeholders, Config Data API)",
+    "Spring Cloud Vault / AWS / GCP (선택)"
+   ],
+   "syntaxes": [
+    {
+     "id": "spring_property_placeholder",
+     "forms": [
+      "${API_KEY}",
+      "${app.api-key}",
+      "${API_KEY:}",
+      "${API_KEY:dev-key}",
+      "${app.api-key:${API_KEY}}",
+      "Bearer ${API_TOKEN}",
+      "jdbc:postgresql://${DB_HOST}:5432/app"
+     ],
+     "regex": "[^\\n$]*\\$\\{[A-Za-z_][A-Za-z0-9_.\\-\\[\\]]*(?::(?:[^{}]|\\$\\{[^{}]*\\})*)?\\}[^\\n]*",
+     "allowed_in": "값 어디든 (문자열 일부 가능)",
+     "resolved_when": "Environment에서 속성 값을 꺼낼 때 (앱 시작/바인딩 시)",
+     "name_shape": "속성 이름(kebab-case 권장) 또는 환경변수 이름 (relaxed binding: `${demo.item-price}` → DEMO_ITEMPRICE)",
+     "quoting": "YAML에서 `${`로 시작하면 따옴표 권장 (예시는 큰따옴표)",
+     "pitfalls": [
+      "기본값 구분자는 `:` (`${X:-d}`는 기본값 `-d`)",
+      "`@project.version@`은 Maven 리소스 필터링 (빌드 시, Spring 아님)",
+      "Jasypt `ENC(...)`는 서드파티 암호문"
+     ],
+     "sources": [
+      "https://github.com/spring-projects/spring-boot/blob/main/documentation/spring-boot-docs/src/docs/antora/modules/reference/pages/features/external-config.adoc#features.external-config.files.property-placeholders"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "spring_random_value",
+     "forms": [
+      "${random.value}",
+      "${random.uuid}",
+      "${random.int(10)}",
+      "${random.int[1024,65536]}"
+     ],
+     "regex": "\\$\\{random\\.(?:value|uuid|int|long)(?:\\(\\d+(?:,\\d+)?\\)|\\[\\d+,\\d+\\])?\\}",
+     "allowed_in": "값 자리",
+     "resolved_when": "시작 시 난수 생성",
+     "name_shape": "-",
+     "quoting": "-",
+     "pitfalls": [
+      "참조가 아니라 생성 값 (비밀값처럼 보이는 key에 흔함)"
+     ],
+     "sources": [
+      "https://github.com/spring-projects/spring-boot/blob/main/documentation/spring-boot-docs/src/docs/antora/modules/reference/pages/features/external-config.adoc#features.external-config.random-values"
+     ],
+     "kind": "generated"
+    },
+    {
+     "id": "spring_config_import",
+     "forms": [
+      "optional:configtree:/etc/config/",
+      "vault://secret/app",
+      "aws-secretsmanager:/secrets/database-secrets",
+      "optional:aws-parameterstore:/config/spring/",
+      "sm@"
+     ],
+     "regex": "(?:optional:)?(?:configtree:/[^\\s,]+|vault://[^\\s,]*|aws-secretsmanager:[^\\s,]+|aws-parameterstore:[^\\s,]+|sm@[^\\s,]*|file:[^\\s,]+)",
+     "allowed_in": "`spring.config.import` 값만",
+     "resolved_when": "시작 시 외부 저장소/파일 트리를 property source로 로드",
+     "name_shape": "저장소별 경로",
+     "quoting": "쉼표로 여러 개",
+     "pitfalls": [
+      "다른 key에 쓰면 그냥 문자열"
+     ],
+     "sources": [
+      "https://github.com/spring-projects/spring-boot/blob/main/documentation/spring-boot-docs/src/docs/antora/modules/reference/pages/features/external-config.adoc#features.external-config.files.configtree",
+      "https://docs.spring.io/spring-cloud-vault/reference/config-data.html",
+      "https://docs.awspring.io/spring-cloud-aws/docs/3.2.0/reference/html/index.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "spring_gcp_secret_manager_ref",
+     "forms": [
+      "${sm@my-secret}",
+      "${sm@projects/my-gcp-project/secrets/my-secret}",
+      "${sm@my-gcp-project/my-secret/3}",
+      "${sm://my-secret}"
+     ],
+     "regex": "\\$\\{sm(?:@|://)[A-Za-z0-9_/.-]+\\}",
+     "allowed_in": "속성 값 (spring.config.import=sm@ 필요)",
+     "resolved_when": "시작 시 Secret Manager 조회",
+     "name_shape": "`[projects/<p>/[locations/<l>/]secrets/]<id>[/versions/<v>]` 또는 짧은 형식",
+     "quoting": "-",
+     "pitfalls": [
+      "`sm://`는 구형 (경고)"
+     ],
+     "sources": [
+      "https://googlecloudplatform.github.io/spring-cloud-gcp/reference/html/index.html#secret-manager-config-data-resource"
+     ],
+     "reader": "Spring Cloud GCP",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml/properties: 최상위 `group.key`. placeholder는 값 어디든 해석 (속성을 읽는 쪽이 있을 때)"
+  },
+  "`config/database.yml` (Rails)": {
+   "section_no": 62,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Rails (ERB 처리 후 YAML)"
+   ],
+   "syntaxes": [
+    {
+     "id": "rails_erb",
+     "forms": [
+      "<%= ENV['DATABASE_PASSWORD'] %>",
+      "<%= ENV.fetch('DATABASE_PASSWORD') { 'dev' } %>",
+      "<%= ENV[\"DATABASE_URL\"] %>",
+      "<%= Rails.application.credentials.dig(:db, :password) %>",
+      "<%= Rails.application.credentials.database_password %>"
+     ],
+     "regex": "<%=\\s*(?:ENV\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1\\]|ENV\\.fetch\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\2\\)(?:\\s*\\{[^}]*\\})?|Rails\\.application\\.credentials(?:\\.dig\\([^)]*\\)|\\.[a-z_]+)+)\\s*-?%>",
+     "allowed_in": "YAML 값 어디든",
+     "resolved_when": "Rails 부팅 시 ERB 평가 후 YAML 파싱",
+     "name_shape": "환경변수 이름 / credentials key",
+     "quoting": "ERB 결과가 YAML로 유효해야 함",
+     "pitfalls": [
+      "ENV['DATABASE_URL']이 있으면 database.yml과 병합",
+      "`${DATABASE_PASSWORD}`는 Rails에서 리터럴"
+     ],
+     "sources": [
+      "https://github.com/rails/rails/blob/main/guides/source/configuring.md#L4097-L4100",
+      "https://github.com/rails/rails/blob/main/guides/source/security.md#L2080-L2130"
+     ],
+     "not_forms": [
+      "${DATABASE_PASSWORD}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 `<group>:` 맵. ERB는 파일 전체에 적용"
+  },
+  "`config/master.key` (Rails)": {
+   "section_no": 63,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "raw"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Rails (ActiveSupport::EncryptedConfiguration key)"
+   ],
+   "syntaxes": [],
+   "none_reason": "파일 전체가 32자 hex 키 하나. 참조 문법 없음 (대안은 RAILS_MASTER_KEY 환경변수)",
+   "none_sources": [
+    "https://github.com/rails/rails/blob/main/guides/source/security.md#L2080-L2100"
+   ],
+   "host_note": "NO_HOST(raw)"
+  },
+  "`config/credentials.yml.enc` (Rails)": {
+   "section_no": 64,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "raw"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Rails (ActiveSupport::EncryptedConfiguration)"
+   ],
+   "syntaxes": [],
+   "none_reason": "파일은 암호문 blob. 복호화한 내용도 YAML.unsafe_load로만 읽어 ERB/치환 없음 (database.yml과 다름)",
+   "none_sources": [
+    "https://github.com/rails/rails/blob/main/activesupport/lib/active_support/encrypted_configuration.rb#L201-L206"
+   ],
+   "host_note": "NO_HOST(raw)"
+  },
+  "`settings.py` (Django)": {
+   "section_no": 65,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "python"
+    ],
+    "host_styles": [
+     "python"
+    ]
+   },
+   "readers": [
+    "Python (Django settings 모듈 import)",
+    "django-environ / python-decouple (선택)"
+   ],
+   "syntaxes": [
+    {
+     "id": "python_env_lookup",
+     "forms": [
+      "os.environ['SECRET_KEY']",
+      "os.environ[\"SECRET_KEY\"]",
+      "os.environ.get('SECRET_KEY')",
+      "os.environ.get('SECRET_KEY', 'dev')",
+      "os.getenv('SECRET_KEY')",
+      "env('SECRET_KEY')",
+      "env.str('SECRET_KEY')",
+      "config('SECRET_KEY')",
+      "config('EMAIL_HOST', default='localhost')"
+     ],
+     "regex": "os\\.environ\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1\\]|os\\.(?:environ\\.get|getenv)\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\2(?:, *[^)]*)?\\)|env(?:\\.[a-z_]+)?\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\3(?:, *[^)]*)?\\)|config\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\4(?:, *[^)]*)?\\)",
+     "allowed_in": "값 자리 (Python 식)",
+     "resolved_when": "settings 모듈 import 시",
+     "name_shape": "환경변수 이름",
+     "quoting": "따옴표 문자열 대신 식",
+     "pitfalls": [
+      "env()는 django-environ의 `environ.Env()` 인스턴스, config()는 decouple",
+      "`'${SECRET_KEY}'`는 Python 문자열 리터럴"
+     ],
+     "sources": [
+      "https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/#secret-key",
+      "https://docs.python.org/3/library/os.html#os.environ",
+      "https://django-environ.readthedocs.io/en/latest/quickstart.html",
+      "https://github.com/HBNetwork/python-decouple/blob/master/README.rst"
+     ],
+     "not_forms": [
+      "'${SECRET_KEY}'"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "python_file_read",
+     "forms": [
+      "open('/etc/secret_key.txt').read().strip()",
+      "Path('/run/secrets/django_secret').read_text().strip()"
+     ],
+     "regex": "(?:open\\((['\\\"])[^'\\\"]+\\1\\)\\.read\\(\\)|Path\\((['\\\"])[^'\\\"]+\\2\\)\\.read_text\\(\\))(?:\\.strip\\(\\))?",
+     "allowed_in": "값 자리",
+     "resolved_when": "import 시 파일 읽음",
+     "name_shape": "파일 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "Django 문서 예시는 with open(...) 블록"
+     ],
+     "sources": [
+      "https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/#secret-key"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host python: `GROUP = dict(key='v')` / `{\"key\": 'v'}`. 값을 `os.environ['X']`로 바꾸면 실제 참조"
+  },
+  "`wp-config.php`": {
+   "section_no": 66,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "php"
+    ],
+    "host_styles": [
+     "php"
+    ]
+   },
+   "readers": [
+    "PHP (WordPress가 include)",
+    "docker-library/wordpress wp-config-docker.php"
+   ],
+   "syntaxes": [
+    {
+     "id": "php_getenv",
+     "forms": [
+      "getenv('WORDPRESS_DB_PASSWORD')",
+      "getenv_docker('WORDPRESS_DB_PASSWORD', 'example password')",
+      "$_ENV['DB_PASSWORD']",
+      "$_SERVER['DB_PASSWORD']"
+     ],
+     "regex": "getenv(?:_docker)?\\((['\\\"])[A-Za-z_][A-Za-z0-9_]*\\1(?:, *(['\\\"])[^'\\\"]*\\2)?\\)|\\$_(?:ENV|SERVER)\\[(['\\\"])[A-Za-z_][A-Za-z0-9_]*\\3\\]",
+     "allowed_in": "값 자리 (PHP 식, define() 두 번째 인자 등)",
+     "resolved_when": "요청마다 PHP 실행 시",
+     "name_shape": "환경변수 이름",
+     "quoting": "식이므로 따옴표 밖",
+     "pitfalls": [
+      "getenv_docker는 공식 이미지 헬퍼: `<NAME>_FILE` 파일 → `<NAME>` env → 기본값 순",
+      "`$_ENV`는 variables_order에 E가 없으면 비어 있음",
+      "작은따옴표 `'$x'`는 변수 확장 안 됨"
+     ],
+     "sources": [
+      "https://github.com/docker-library/wordpress/blob/master/wp-config-docker.php#L26-L50",
+      "https://www.php.net/manual/en/function.getenv.php",
+      "https://www.php.net/manual/en/reserved.variables.environment.php",
+      "https://www.php.net/manual/en/language.types.string.php#language.types.string.syntax.single"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host php: `$group = ['key' => 'v'];` (작은따옴표). 값 자리를 `getenv('X')`로 바꾸면 실제 참조, `'${X}'`는 리터럴"
+  },
+  "`appsettings.json` (.NET)": {
+   "section_no": 67,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Microsoft.Extensions.Configuration (JSON provider)",
+    "Microsoft.Identity.Web (ClientCredentials)"
+   ],
+   "syntaxes": [
+    {
+     "id": "identityweb_credential_source",
+     "forms": [
+      "{\"SourceType\": \"KeyVault\", \"KeyVaultUrl\": \"https://myvault.vault.azure.net\", \"KeyVaultCertificateName\": \"app-cert\"}",
+      "{\"SourceType\": \"Path\", \"CertificateDiskPath\": \"/certs/app.pfx\"}",
+      "{\"SourceType\": \"SignedAssertionFromManagedIdentity\"}"
+     ],
+     "regex": "\\{\\\"SourceType\\\": \\\"(?:KeyVault|Path|StoreWithThumbprint|StoreWithDistinguishedName|SignedAssertionFromManagedIdentity|SignedAssertionFilePath|SignedAssertionFromVault|Certificate|ManagedCertificate)\\\"[^{}]*\\}",
+     "allowed_in": "`AzureAd:ClientCredentials[]` 항목",
+     "resolved_when": "토큰 획득 시 Key Vault/파일/저장소/관리 ID에서 자격증명 로드",
+     "name_shape": "SourceType enum + 관련 필드",
+     "quoting": "JSON",
+     "pitfalls": [
+      "`SourceType: ClientSecret`은 평문 비밀",
+      "JSON 값의 `${X}`/`%X%`는 .NET 구성에서 치환되지 않음 (치환 기능 문서 없음). 환경변수 덮어쓰기는 `Section__Key` 이름(파일 밖)",
+      "`@Microsoft.KeyVault(SecretUri=...)`는 App Service 앱 설정 문법, appsettings.json 안에서는 리터럴"
+     ],
+     "sources": [
+      "https://github.com/AzureAD/microsoft-identity-abstractions-for-dotnet/blob/main/src/Microsoft.Identity.Abstractions/ApplicationOptions/CredentialSource.cs",
+      "https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/?view=aspnetcore-9.0",
+      "https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references#source-app-settings-from-key-vault"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "appservice_keyvault_reference",
+     "forms": [
+      "@Microsoft.KeyVault(SecretUri=https://myvault.vault.azure.net/secrets/mysecret)",
+      "@Microsoft.KeyVault(VaultName=myvault;SecretName=mysecret)",
+      "@Microsoft.KeyVault(VaultName=myvault;SecretName=mysecret;SecretVersion=ec96f02080254f109c51a1f14cdb1931)"
+     ],
+     "regex": "@Microsoft\\.KeyVault\\((?:SecretUri=https://[a-z0-9-]+\\.vault\\.azure\\.net/secrets/[A-Za-z0-9-]+(?:/[0-9a-f]{32})?|VaultName=[A-Za-z0-9-]+;SecretName=[A-Za-z0-9-]+(?:;SecretVersion=[0-9a-f]{32})?)\\)",
+     "allowed_in": "App Service/Functions 앱 설정 값 (환경변수로 앱에 전달)",
+     "resolved_when": "App Service가 앱 시작 전 해석",
+     "name_shape": "vault 이름, secret 이름(영숫자/`-`)",
+     "quoting": "-",
+     "pitfalls": [
+      "appsettings.json에 쓰면 해석 안 되는 리터럴 (App Service 플랫폼 기능)"
+     ],
+     "sources": [
+      "https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references"
+     ],
+     "reader": "Azure App Service",
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host json: 추가 최상위 객체. 구성 시스템은 값을 치환하지 않으므로 `${X}`, `@Microsoft.KeyVault(...)` 모두 리터럴 (함정 모양으로는 자연스러움)"
+  },
+  "`serverless.yml` (Serverless Framework, AWS)": {
+   "section_no": 68,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Serverless Framework v4 variable resolver"
+   ],
+   "syntaxes": [
+    {
+     "id": "serverless_variable",
+     "forms": [
+      "${env:API_KEY}",
+      "${env:LOG_LEVEL, 'info'}",
+      "${ssm:/my-service/api-key}",
+      "${ssm:/my-service/${sls:stage}/db-host}",
+      "${aws:ssm:/my-service/api-key}",
+      "${ssm:/aws/reference/secretsmanager/my-service/db-credentials}",
+      "${ssm:/aws/reference/secretsmanager/my-service/db-credentials:AWSPREVIOUS}",
+      "${self:custom.apiKey}",
+      "${opt:stage, 'dev'}",
+      "${sls:stage}",
+      "${file(./secrets.json):API_KEY}",
+      "${file(./config.${sls:stage}.json):CREDS}",
+      "${cf:auth-stack.ApiKeyOutput}",
+      "${s3:my-bucket/secrets/key.txt}",
+      "${param:apiKey}",
+      "${vault:secret/data/mongo/credentials.password}",
+      "${doppler:API_KEY}",
+      "${awsProd:ssm:/my-service/api-key}",
+      "${strToBool(${ssm:/my-service/api-gateway-tracing})}"
+     ],
+     "regex": "\\$\\{(?:[A-Za-z][A-Za-z0-9]*:)?(?:(?:env|ssm|self|opt|sls|cf|s3|param|vault|doppler|aws|git|output):(?:[^{}]|\\$\\{[^{}]*\\})+|file\\((?:[^(){}]|\\$\\{[^{}]*\\})*\\)(?::[^{}]+)?)\\}|\\$\\{strToBool\\(\\$\\{[^{}]+\\}\\)\\}",
+     "allowed_in": "property 값 (전체 또는 문자열 일부). key에는 불가",
+     "resolved_when": "serverless 명령이 serverless.yml 로드 시 (배포 전)",
+     "name_shape": "`${source:address}`; ssm은 `/` 경로 이름, SecureString은 자동 복호화; 기본값은 쉼표 뒤",
+     "quoting": "문자열 기본값은 따옴표 필수 (`${env:X, 'd'}`)",
+     "pitfalls": [
+      "key 위치 `${self:x}Bucket:`은 리터럴 (문서 명시)",
+      "값도 기본값도 없으면 Cannot resolve 오류로 중단",
+      "`${env.X}`/`$X`/`{{ }}`는 Serverless 문법 아님"
+     ],
+     "sources": [
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/README.md#L48-L83",
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/aws/ssm.md#L25-L110",
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/env-vars.md",
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/file.md",
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/self.md",
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/hashicorp/vault.md#L16-L46"
+     ],
+     "not_forms": [
+      "${env.API_KEY}"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "serverless_secretsmanager_arn",
+     "forms": [
+      "arn:aws:secretsmanager:us-east-1:123456789012:secret:MySecret"
+     ],
+     "regex": "arn:aws[a-z-]*:secretsmanager:[a-z0-9-]+:\\d{12}:secret:[A-Za-z0-9/_+=.@-]+",
+     "allowed_in": "MSK/Kafka/MQ 이벤트의 `saslScram512`, `accessConfigurations.*`, `basicAuthArn`",
+     "resolved_when": "배포 시 Lambda 이벤트 소스 매핑에 ARN으로 전달",
+     "name_shape": "Secrets Manager ARN",
+     "quoting": "-",
+     "pitfalls": [
+      "값이 아니라 ARN (spec 문서에 이미 기록된 key들)"
+     ],
+     "sources": [
+      "https://github.com/serverless/serverless/blob/main/docs/sf/guides/variables/aws/ssm.md"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 `<group>:` 맵. 변수 해석은 property 값 전체에 적용 → `${ssm:/x}`는 실제로 조회됨 (값 없으면 배포 실패)"
+  },
+  "`app.yaml` (Google App Engine)": {
+   "section_no": 69,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "App Engine (gcloud app deploy)"
+   ],
+   "syntaxes": [
+    {
+     "id": "gae_entrypoint_shell_var",
+     "forms": [
+      "gunicorn -b :$PORT main:app",
+      "gunicorn -b :$PORT -b :2222 main:app"
+     ],
+     "regex": ".*\\$PORT.*",
+     "allowed_in": "`entrypoint` 명령 문자열만 (셸이 실행)",
+     "resolved_when": "인스턴스 시작 시 셸",
+     "name_shape": "런타임 환경변수 (PORT 등)",
+     "quoting": "-",
+     "pitfalls": [
+      "`env_variables` 값에는 치환 문법이 문서에 없음 → `KEY: ${OTHER}`는 리터럴",
+      "Secret Manager는 코드에서 조회 (app.yaml 문법 없음)"
+     ],
+     "sources": [
+      "https://cloud.google.com/appengine/docs/flexible/reference/app-yaml",
+      "https://cloud.google.com/appengine/docs/standard/reference/app-yaml"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 key. app.yaml 값은 리터럴"
+  },
+  "`netlify.toml`": {
+   "section_no": 70,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "toml"
+    ],
+    "host_styles": [
+     "toml"
+    ]
+   },
+   "readers": [
+    "Netlify build"
+   ],
+   "syntaxes": [
+    {
+     "id": "netlify_signed_redirect_env_name",
+     "forms": [
+      "signed = \"API_SIGNATURE_TOKEN\""
+     ],
+     "regex": "signed = \\\"[A-Za-z_][A-Za-z0-9_]*\\\"",
+     "allowed_in": "`[[redirects]]`의 `signed`만",
+     "resolved_when": "프록시 요청 시 Netlify가 해당 환경변수 값으로 JWS 서명",
+     "name_shape": "환경변수 이름 (값 아님)",
+     "quoting": "TOML 문자열",
+     "pitfalls": [
+      "netlify.toml 값에 `$VARIABLENAME`을 써도 주입 안 됨 (문서 명시, signed가 유일한 예외)",
+      "`[build] command`는 bash라 그 안의 `${VAR}`는 셸이 확장"
+     ],
+     "sources": [
+      "https://docs.netlify.com/build/configure-builds/file-based-configuration/#inject-environment-variable-values",
+      "https://docs.netlify.com/manage/routing/redirects/rewrites-proxies/#signed-proxy-redirects"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host toml: 임의 table. `key = \"$X\"`는 문서상 주입 안 되는 리터럴"
+  },
+  "`vercel.json`": {
+   "section_no": 71,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Vercel CLI/빌드 (스키마 additionalProperties: false)"
+   ],
+   "syntaxes": [
+    {
+     "id": "vercel_secret_ref",
+     "forms": [
+      "@a-secret",
+      "@stripe-api-key"
+     ],
+     "regex": "@[a-z0-9][a-z0-9_-]*",
+     "allowed_in": "`env.<NAME>`, `build.env.<NAME>` 값 (둘 다 스키마상 deprecated)",
+     "resolved_when": "배포 시 Vercel secret으로 치환 (레거시)",
+     "name_shape": "secret 이름 (소문자, `-`)",
+     "quoting": "JSON 문자열",
+     "pitfalls": [
+      "최상위 스키마가 additionalProperties: false → 임의 최상위 key 자체가 스키마 위반",
+      "rewrites destination의 `:param`/`$1`은 경로 치환 (비밀 참조 아님)"
+     ],
+     "sources": [
+      "https://openapi.vercel.sh/vercel.json",
+      "https://vercel.com/docs/project-configuration"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host json: 추가 최상위 객체 → vercel.json 스키마(root additionalProperties: false)에는 맞지 않음. `@name` 참조는 env 아래에서만"
+  },
+  "`google-services.json`": {
+   "section_no": 72,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "google-services Gradle plugin"
+   ],
+   "syntaxes": [],
+   "none_reason": "Firebase가 생성한 고정 JSON. 플러그인이 값을 Android string 리소스로 변환할 뿐 치환·참조 문법 없음",
+   "none_sources": [
+    "https://developers.google.com/android/guides/google-services-plugin"
+   ],
+   "host_note": "생성기 host json: 리터럴"
+  },
+  "`firebase.json`": {
+   "section_no": 73,
+   "group": "앱 프레임워크",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Firebase CLI"
+   ],
+   "syntaxes": [
+    {
+     "id": "firebase_hook_env",
+     "forms": [
+      "npm --prefix \"$RESOURCE_DIR\" run lint",
+      "\"$PROJECT_DIR\"/scripts/deploy.sh",
+      "$GCLOUD_PROJECT"
+     ],
+     "regex": ".*\\$(?:RESOURCE_DIR|PROJECT_DIR|GCLOUD_PROJECT)\\b.*",
+     "allowed_in": "`predeploy`/`postdeploy` 훅 명령 문자열만",
+     "resolved_when": "deploy 시 셸 실행",
+     "name_shape": "고정 3개 변수",
+     "quoting": "JSON 안 셸 인용",
+     "pitfalls": [
+      "비밀 참조가 아님 (경로/프로젝트 ID)",
+      "Functions 비밀은 코드의 defineSecret() (firebase.json 아님)"
+     ],
+     "sources": [
+      "https://firebase.google.com/docs/cli#hooks",
+      "https://firebase.google.com/docs/functions/config-env"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "none_reason": "firebase.json에는 비밀값을 외부에서 끌어오는 참조 문법이 없음 (훅 셸 변수 3개만 있음)",
+   "host_note": "생성기 host json: 리터럴"
+  },
+  "`.my.cnf` / `my.cnf`": {
+   "section_no": 74,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini"
+    ]
+   },
+   "readers": [
+    "MySQL client/server option file parser (my_print_defaults 규칙)"
+   ],
+   "syntaxes": [
+    {
+     "id": "mysql_include",
+     "forms": [
+      "!include /etc/mysql/secrets.cnf",
+      "!includedir /etc/mysql/conf.d/"
+     ],
+     "regex": "!include(?:dir)? +/\\S+",
+     "allowed_in": "줄 단위 지시자 (값 자리 아님)",
+     "resolved_when": "옵션 파일 읽을 때 다른 파일을 포함",
+     "name_shape": "절대 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "값 안 `$VAR`/`${VAR}`는 리터럴 (이스케이프는 `\\b \\t \\n \\r \\\\ \\s`뿐)",
+      "`login-path`는 .mylogin.cnf(암호화) 그룹 이름 지정"
+     ],
+     "sources": [
+      "https://dev.mysql.com/doc/refman/8.4/en/option-files.html#option-file-inclusions",
+      "https://dev.mysql.com/doc/refman/8.4/en/option-files.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini: `[group]` + `key = value`. 값의 `${X}`는 리터럴. 알 수 없는 그룹은 프로그램이 읽지 않음"
+  },
+  "`.pgpass`": {
+   "section_no": 75,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "pgpass"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "libpq"
+   ],
+   "syntaxes": [],
+   "none_reason": "한 줄 `hostname:port:database:username:password` 평문. 앞 4개 필드는 리터럴 또는 `*` 와일드카드, `:`와 `\\`는 `\\`로 이스케이프. 치환 문법 없음",
+   "none_sources": [
+    "https://www.postgresql.org/docs/current/libpq-pgpass.html"
+   ],
+   "host_note": "NO_HOST(pgpass)"
+  },
+  "`redis.conf`": {
+   "section_no": 76,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "redis"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "redis-server"
+   ],
+   "syntaxes": [
+    {
+     "id": "redis_include_aclfile",
+     "forms": [
+      "include /etc/redis/secrets.conf",
+      "aclfile /etc/redis/users.acl"
+     ],
+     "regex": "(?:include|aclfile) +/\\S+",
+     "allowed_in": "최상위 지시자",
+     "resolved_when": "서버 시작 시 파일 읽음 (aclfile 안에 user/비밀번호 해시)",
+     "name_shape": "경로 (include는 wildcard 가능)",
+     "quoting": "-",
+     "pitfalls": [
+      "redis.conf에는 환경변수 확장이 없음: `requirepass ${REDIS_PASSWORD}`는 리터럴 비밀번호",
+      "requirepass와 aclfile은 함께 못 씀"
+     ],
+     "sources": [
+      "https://github.com/redis/redis/blob/unstable/redis.conf#L22-L44",
+      "https://github.com/redis/redis/blob/unstable/redis.conf#L1160-L1180"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(redis: fixed directive set)"
+  },
+  "`mongod.conf`": {
+   "section_no": 77,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "mongod / mongos (--configExpand 필요)"
+   ],
+   "syntaxes": [
+    {
+     "id": "mongo_expansion_directive",
+     "forms": [
+      "certificateKeyFilePassword: {__exec: \"python /home/user/getPassword.py\", type: \"string\", trim: \"whitespace\"}",
+      "certificateKeyFilePassword: {__rest: \"https://myrestserver.example.net/api/config/myCertKeyFilePassword\", type: \"string\"}",
+      "__exec: \"python /home/myUserName/getFullConfig.py\""
+     ],
+     "regex": "(?:[A-Za-z]+: )?\\{?__(?:exec|rest): \\\"[^\\\"]+\\\"(?:, (?:type|trim|digest|digest_key): \\\"[^\\\"]*\\\")*\\}?",
+     "allowed_in": "개별 설정 값 자리(맵으로) 또는 파일 전체 최상위",
+     "resolved_when": "`--configExpand \"exec,rest\"`로 시작할 때만; 명령 출력/REST 응답으로 치환",
+     "name_shape": "명령 문자열 / URL; type string|yaml, trim none|whitespace",
+     "quoting": "YAML 매핑",
+     "pitfalls": [
+      "--configExpand 없으면 오류로 종료",
+      "__exec 사용 시 파일 쓰기 권한, __rest 사용 시 읽기 권한 제한 필요",
+      "`${VAR}` 환경변수 확장은 없음",
+      "`security.keyFile`은 키 파일 경로"
+     ],
+     "sources": [
+      "https://www.mongodb.com/docs/manual/reference/expansion-directives/"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵. 확장 지시자는 --configExpand로 시작할 때만 해석"
+  },
+  "`elasticsearch.yml`": {
+   "section_no": 78,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_dotted"
+    ]
+   },
+   "readers": [
+    "Elasticsearch node"
+   ],
+   "syntaxes": [
+    {
+     "id": "es_env_substitution",
+     "forms": [
+      "${HOSTNAME}",
+      "${ES_NETWORK_HOST}",
+      "${MY_ENV_VAR:defaultValue}"
+     ],
+     "regex": "[^\\s$]*\\$\\{[A-Za-z_][A-Za-z0-9_.]*(?::[^}]*)?\\}[^\\s]*",
+     "allowed_in": "설정 값 (단순 문자열; 목록은 쉼표 문자열)",
+     "resolved_when": "노드 시작 시",
+     "name_shape": "환경변수 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "미정의면 검증 실패 (기본값 `:` 문법으로 회피)",
+      "secure 설정(비밀번호 등)은 keystore 전용: elasticsearch.yml에 `${}`로 keystore 값을 참조하는 문법 없음"
+     ],
+     "sources": [
+      "https://www.elastic.co/docs/deploy-manage/deploy/self-managed/configure-elasticsearch#environment-variable-substitution",
+      "https://www.elastic.co/guide/en/elasticsearch/reference/current/secure-settings.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_dotted: `group.key: value`. `${X}`는 값 전체/일부에서 치환"
+  },
+  "`kibana.yml`": {
+   "section_no": 79,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml_dotted"
+    ]
+   },
+   "readers": [
+    "Kibana server"
+   ],
+   "syntaxes": [
+    {
+     "id": "kibana_env_substitution",
+     "forms": [
+      "${MY_ENV_VAR}",
+      "${KIBANA_ENCRYPTION_KEY}",
+      "${ES_PASSWORD:changeme}"
+     ],
+     "regex": "[^\\s$]*\\$\\{[A-Za-z_][A-Za-z0-9_.]*(?::[^}]*)?\\}[^\\s]*",
+     "allowed_in": "설정 값",
+     "resolved_when": "Kibana 시작 시",
+     "name_shape": "환경변수 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "미정의면 검증 실패 (`${X:default}`로 회피)",
+      "kibana-keystore 값은 yml에서 참조하지 않고 같은 setting 이름으로 자동 적용",
+      "Docker 이미지는 대문자_밑줄 환경변수를 CLI 인자로 바꿈 (파일 밖)"
+     ],
+     "sources": [
+      "https://www.elastic.co/docs/deploy-manage/deploy/self-managed/configure-kibana",
+      "https://www.elastic.co/guide/en/kibana/current/secure-settings.html",
+      "https://www.elastic.co/guide/en/kibana/current/docker.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml_dotted. 치환은 모든 설정 값"
+  },
+  "`rabbitmq.conf`": {
+   "section_no": 80,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "sysctl"
+    ],
+    "host_styles": [
+     "sysctl"
+    ]
+   },
+   "readers": [
+    "RabbitMQ (cuttlefish)"
+   ],
+   "syntaxes": [
+    {
+     "id": "rabbitmq_env_interpolation",
+     "forms": [
+      "$(SEED_USER_PASSWORD)",
+      "$(SEED_USERNAME)",
+      "deployment-$(DEPLOYMENT_ID)"
+     ],
+     "regex": "[^\\s$]*\\$\\([A-Za-z_][A-Za-z0-9_]*\\)[^\\s]*",
+     "allowed_in": "값 (전체 또는 일부)",
+     "resolved_when": "파일 파싱·검증 전에 문자열로 치환",
+     "name_shape": "환경변수 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "`${VAR}`는 rabbitmq.conf 문법 아님",
+      "`encrypted:<base64>`는 암호화 값 (참조 아님)",
+      "advanced.config의 `{encrypted,<<\"...\">>}`도 암호문"
+     ],
+     "sources": [
+      "https://github.com/rabbitmq/rabbitmq-website/blob/main/docs/configure.md#env-variable-interpolation",
+      "https://github.com/rabbitmq/rabbitmq-website/blob/main/docs/configure.md#configuration-encryption"
+     ],
+     "not_forms": [
+      "${SEED_USER_PASSWORD}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host sysctl: `group.key = value`. `$(X)`는 파싱 전 문자열 치환이라 어떤 값에서도 치환"
+  },
+  "Kafka `server.properties`": {
+   "section_no": 81,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "properties"
+    ],
+    "host_styles": [
+     "properties"
+    ]
+   },
+   "readers": [
+    "Kafka (AbstractConfig + ConfigTransformer)"
+   ],
+   "syntaxes": [
+    {
+     "id": "kafka_config_provider",
+     "forms": [
+      "${file:/etc/kafka/secrets.properties:ssl.keystore.password}",
+      "${fileProvider:/path/to/connector-credentials.properties:dbPassword}",
+      "${envVarProvider:KAFKA_SSL_PASSWORD}",
+      "${dirProvider:/etc/kafka/secrets:keystore-password}"
+     ],
+     "regex": "\\$\\{[^}:]*?:(?:[^}]*?:)?[^}]*?\\}",
+     "allowed_in": "모든 설정 값 (`config.providers=<alias>` + `config.providers.<alias>.class=...` 선언 필요)",
+     "resolved_when": "설정 파싱 시 provider가 조회",
+     "name_shape": "`${<alias>:[<path>:]<key>}`; alias는 사용자가 정함 (file/env/dir 고정 아님)",
+     "quoting": "-",
+     "pitfalls": [
+      "provider 선언이 없으면 `${...}`는 리터럴",
+      "EnvVarConfigProvider는 allowlist.pattern, File/DirectoryConfigProvider는 allowed.paths로 제한",
+      "`${VAR}`(콜론 없음)는 provider 문법 아님"
+     ],
+     "sources": [
+      "https://github.com/apache/kafka/blob/trunk/docs/configuration/configuration-providers.md",
+      "https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/config/ConfigTransformer.java#L35-L58",
+      "https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/config/provider/EnvVarConfigProvider.java#L36-L37",
+      "https://github.com/apache/kafka/blob/trunk/clients/src/main/java/org/apache/kafka/common/config/provider/FileConfigProvider.java#L47-L53"
+     ],
+     "not_forms": [
+      "${KAFKA_SSL_PASSWORD}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host properties: `group.key=value`. provider 선언이 같은 파일에 있으면 임의 key 값도 변환 대상"
+  },
+  "JAAS `.conf`": {
+   "section_no": 82,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "jaas"
+    ],
+    "host_styles": [
+     "jaas"
+    ]
+   },
+   "readers": [
+    "JDK sun.security.provider.ConfigFile (PropertyExpander)",
+    "Kafka sasl.jaas.config (properties 안)"
+   ],
+   "syntaxes": [
+    {
+     "id": "jaas_system_property_expansion",
+     "forms": [
+      "${user.home}/kafka.keytab",
+      "${kafka.client.password}",
+      "${/}"
+     ],
+     "regex": "[^\\s\\\"$]*\\$\\{(?!\\{)[^}]+\\}[^\\s\\\"]*",
+     "allowed_in": "LoginModule option 값 (`key=\"value\"`)",
+     "resolved_when": "JAAS 설정 로드 시 (policy.expandProperties 기본 true)",
+     "name_shape": "Java 시스템 속성 이름 (`-Dname=`), `${/}`는 파일 구분자",
+     "quoting": "큰따옴표 option 값 안",
+     "pitfalls": [
+      "환경변수가 아니라 시스템 속성",
+      "`${{...}}`는 확장 안 함 (리터럴)",
+      "미정의 속성은 오류 또는 빈 문자열 (strict 여부에 따름)",
+      "`keyTab=\"/path\"`는 keytab 파일 경로 참조"
+     ],
+     "sources": [
+      "https://docs.oracle.com/en/java/javase/21/docs/api/jdk.security.auth/com/sun/security/auth/login/ConfigFile.html",
+      "https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/sun/security/util/PropertyExpander.java#L78-L130",
+      "https://github.com/openjdk/jdk/blob/master/src/java.base/share/classes/sun/security/provider/ConfigFile.java#L185-L190"
+     ],
+     "not_forms": [
+      "${{kafka.client.password}}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host jaas: `Name { LoginModule required key=\"v\"; };`. 값의 `${prop}`는 시스템 속성 확장"
+  },
+  "`nginx.conf`": {
+   "section_no": 83,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "nginx"
+    ],
+    "host_styles": [
+     "nginx"
+    ]
+   },
+   "readers": [
+    "nginx",
+    "docker nginx 이미지 entrypoint (envsubst 템플릿)"
+   ],
+   "syntaxes": [
+    {
+     "id": "nginx_runtime_variable",
+     "forms": [
+      "$http_authorization",
+      "$api_token",
+      "${api_token}",
+      "\"Bearer $api_token\""
+     ],
+     "regex": "\\\"[^\\\"]*\\$(?:[a-z_][a-z0-9_]*|\\{[a-z_][a-z0-9_]*\\})[^\\\"]*\\\"|[^\\s\\\"$;]*\\$(?:[a-z_][a-z0-9_]*|\\{[a-z_][a-z0-9_]*\\})[^\\s\\\";]*",
+     "allowed_in": "변수를 지원하는 directive 인자만 (proxy_set_header, set, map, auth_basic 등)",
+     "resolved_when": "요청 처리 시 (설정 로드 시 아님)",
+     "name_shape": "nginx 변수 (`set`/`map`으로 정의하거나 내장 `$http_*` 등)",
+     "quoting": "-",
+     "pitfalls": [
+      "nginx 변수는 OS 환경변수가 아님 (env directive는 worker에 환경변수를 넘길 뿐 설정에서 읽지 못함)",
+      "FAQ: 변수를 템플릿 매크로로 쓰지 말 것",
+      "`env NAME=value;`의 value는 리터럴"
+     ],
+     "sources": [
+      "https://nginx.org/en/docs/varindex.html",
+      "https://nginx.org/en/docs/ngx_core_module.html#env",
+      "https://nginx.org/en/docs/faq/variables_in_config.html"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "nginx_docker_envsubst_template",
+     "forms": [
+      "${NGINX_PORT}",
+      "${API_TOKEN}"
+     ],
+     "regex": "\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}",
+     "allowed_in": "`/etc/nginx/templates/*.template` 파일 전체 (nginx.conf 자체 아님)",
+     "resolved_when": "컨테이너 시작 시 envsubst가 conf.d로 출력",
+     "name_shape": "환경변수 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "템플릿이 아닌 nginx.conf의 `${x}`는 nginx 변수 참조로 해석됨 (미정의면 설정 오류)"
+     ],
+     "sources": [
+      "https://github.com/docker-library/docs/blob/master/nginx/content.md#L74-L103"
+     ],
+     "reader": "docker nginx image",
+     "kind": "reference"
+    },
+    {
+     "id": "nginx_file_refs",
+     "forms": [
+      "auth_basic_user_file conf/htpasswd;",
+      "include /etc/nginx/secrets/*.conf;"
+     ],
+     "regex": "(?:auth_basic_user_file|include) +[^\\s;]+;",
+     "allowed_in": "지시자",
+     "resolved_when": "설정 로드 시 파일 읽음",
+     "name_shape": "경로",
+     "quoting": "-",
+     "pitfalls": [],
+     "sources": [
+      "https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html#auth_basic_user_file",
+      "https://nginx.org/en/docs/ngx_core_module.html#include"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host nginx: 파일 맨 위 `env NAME=value;` (main context). env 값에는 변수 확장이 없음 → `env X=$api_token;`은 리터럴 `$api_token`"
+  },
+  "`.htpasswd`": {
+   "section_no": 84,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "htpasswd"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Apache htpasswd / nginx auth_basic"
+   ],
+   "syntaxes": [],
+   "none_reason": "`user:hash` 줄뿐. 참조 문법 없음",
+   "none_sources": [
+    "https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html#auth_basic_user_file"
+   ],
+   "host_note": "NO_HOST(htpasswd)"
+  },
+  "`haproxy.cfg`": {
+   "section_no": 85,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "haproxy"
+    ],
+    "host_styles": [
+     "haproxy"
+    ]
+   },
+   "readers": [
+    "HAProxy"
+   ],
+   "syntaxes": [
+    {
+     "id": "haproxy_env_var",
+     "forms": [
+      "\"$HAPROXY_USER\"",
+      "\"${STATS_PASSWORD}\"",
+      "\"${LOCAL_SYSLOG-127.0.0.1}:514\"",
+      "\"fd@${FD_APP1}\"",
+      "\"${BACKENDS[*]}\""
+     ],
+     "regex": "\\\"[^\\\"]*\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?:-[^}]*|\\[\\*\\])?\\})[^\\\"]*\\\"",
+     "allowed_in": "큰따옴표 안 인자 어디든 (global setenv 포함)",
+     "resolved_when": "설정 파싱 시",
+     "name_shape": "영숫자+`_`, 숫자 시작 불가",
+     "quoting": "반드시 큰따옴표 (작은따옴표/따옴표 없음은 리터럴)",
+     "pitfalls": [
+      "기본값 `-`는 미존재만 대체 (빈 값은 아님)",
+      "큰따옴표 안 리터럴 `$`는 `\\$`",
+      "`userlist`의 `password $6$...`는 crypt 해시 (참조 아님)"
+     ],
+     "sources": [
+      "https://github.com/haproxy/haproxy/blob/master/doc/configuration.txt#L936-L960",
+      "https://github.com/haproxy/haproxy/blob/master/doc/configuration.txt#L750-L765"
+     ],
+     "not_forms": [
+      "'${STATS_PASSWORD}'",
+      "${STATS_PASSWORD}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host haproxy: global 섹션 `setenv NAME value` (값은 큰따옴표 또는 없음). 큰따옴표면 `\"${OTHER}\"`가 실제 확장됨"
+  },
+  "`traefik.yml`": {
+   "section_no": 86,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "yaml"
+    ],
+    "host_styles": [
+     "yaml"
+    ]
+   },
+   "readers": [
+    "Traefik (static/install config)",
+    "Traefik file provider (dynamic config)"
+   ],
+   "syntaxes": [
+    {
+     "id": "traefik_go_template_env",
+     "forms": [
+      "{{ env \"MY_ENV_VAR\" }}",
+      "{{ env \"BASIC_AUTH_USERS\" }}"
+     ],
+     "regex": "\\{\\{-? *env \\\"[A-Za-z_][A-Za-z0-9_]*\\\" *-?\\}\\}",
+     "allowed_in": "file provider가 읽는 dynamic 설정 파일만",
+     "resolved_when": "dynamic 설정 로드 시 Go template + sprig",
+     "name_shape": "환경변수 이름",
+     "quoting": "YAML에서는 따옴표로 감싸기",
+     "pitfalls": [
+      "Traefik 메인 static 설정 파일(traefik.yml)에서는 템플릿이 동작하지 않음 (문서 명시) → 리터럴"
+     ],
+     "sources": [
+      "https://github.com/traefik/traefik/blob/v3.3/docs/content/providers/file.md#L198-L220"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "traefik_file_refs",
+     "forms": [
+      "usersFile: /etc/traefik/users",
+      "storage: /letsencrypt/acme.json",
+      "CF_API_EMAIL_FILE=/run/secrets/traefik_cf-api-email"
+     ],
+     "regex": "(?:usersFile|storage): \\S+|[A-Z][A-Z0-9_]*_FILE=\\S+",
+     "allowed_in": "basicAuth/digestAuth `usersFile`, ACME `storage`, lego 환경변수 `_FILE` (파일 밖)",
+     "resolved_when": "로드 시 파일 읽음",
+     "name_shape": "경로",
+     "quoting": "-",
+     "pitfalls": [
+      "`_FILE` 변형은 환경변수 이름이라 traefik.yml 값 아님"
+     ],
+     "sources": [
+      "https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/basicauth/",
+      "https://github.com/traefik/traefik/blob/v3.3/docs/content/https/acme.md#L309-L313"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host yaml: 최상위 임의 맵 (static 파일). `{{ env \"X\" }}`는 static 파일에서 리터럴"
+  },
+  "`acme.json`": {
+   "section_no": 87,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "json"
+    ],
+    "host_styles": [
+     "json"
+    ]
+   },
+   "readers": [
+    "Traefik ACME storage"
+   ],
+   "syntaxes": [],
+   "none_reason": "Traefik이 써 넣는 인증서/계정 키 저장소(JSON). 참조 문법 없음, 값 자체가 키/인증서",
+   "none_sources": [
+    "https://github.com/traefik/traefik/blob/v3.3/docs/content/https/acme.md"
+   ],
+   "host_note": "생성기 host json: 리터럴"
+  },
+  "`httpd.conf`": {
+   "section_no": 88,
+   "group": "DB / 메시징 / 웹서버",
+   "generator": {
+    "formats": [
+     "apache"
+    ],
+    "host_styles": [
+     "apache"
+    ]
+   },
+   "readers": [
+    "Apache httpd"
+   ],
+   "syntaxes": [
+    {
+     "id": "httpd_define_env_var",
+     "forms": [
+      "${DB_PASSWORD}",
+      "${APACHE_RUN_USER}",
+      "${SSL_DIR}/server.key"
+     ],
+     "regex": "[^\\s$]*\\$\\{[^:}\\s]+\\}[^\\s]*",
+     "allowed_in": "설정 줄 어디든",
+     "resolved_when": "설정 파싱 시 (Define 값 → 시작 전 셸 환경변수 순)",
+     "name_shape": "Define 이름 또는 환경변수 (`:` 불가)",
+     "quoting": "-",
+     "pitfalls": [
+      "SetEnv로 정의한 변수는 설정 확장에 못 씀 (너무 늦음)",
+      "못 찾으면 `${VAR}` 그대로 남고 경고",
+      "`$VAR`(중괄호 없음)는 리터럴",
+      "`%{ENV:VAR}`는 mod_rewrite/ap_expr 요청 시점 문법"
+     ],
+     "sources": [
+      "https://httpd.apache.org/docs/2.4/configuring.html#syntax",
+      "https://httpd.apache.org/docs/2.4/mod/core.html#define"
+     ],
+     "not_forms": [
+      "$DB_PASSWORD"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "httpd_passphrase_exec",
+     "forms": [
+      "SSLPassPhraseDialog exec:/usr/local/bin/ssl-pass.sh"
+     ],
+     "regex": "SSLPassPhraseDialog exec:/\\S+",
+     "allowed_in": "SSLPassPhraseDialog",
+     "resolved_when": "시작 시 외부 프로그램으로 개인키 암호문구 획득",
+     "name_shape": "실행 파일 경로",
+     "quoting": "-",
+     "pitfalls": [],
+     "sources": [
+      "https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslpassphrasedialog"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host apache: `SetEnv NAME value`. SetEnv 값의 `${OTHER}`는 파싱 시 Define/시작 환경변수로 확장됨"
+  },
+  "`wg0.conf`": {
+   "section_no": 89,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "wg-quick (bash)",
+    "wg setconf"
+   ],
+   "syntaxes": [
+    {
+     "id": "wgquick_hook_secret_source",
+     "forms": [
+      "PreUp = wg set %i private-key <(pass WireGuard/private-keys/%i)",
+      "PostUp = wg set %i private-key /etc/wireguard/%i.key",
+      "PostUp = wg set %i peer ABC= preshared-key /etc/wireguard/psk"
+     ],
+     "regex": "(?:PreUp|PostUp) = wg set %i (?:peer \\S+ )?(?:private-key|preshared-key) (?:<\\([^)]+\\)|/\\S+)",
+     "allowed_in": "`[Interface]`의 PreUp/PostUp (bash로 실행, `%i`는 인터페이스 이름)",
+     "resolved_when": "wg-quick up 시",
+     "name_shape": "파일 경로 또는 프로세스 치환",
+     "quoting": "-",
+     "pitfalls": [
+      "PrivateKey/PresharedKey 값 자체에는 참조 문법 없음 (base64 키)"
+     ],
+     "sources": [
+      "https://github.com/WireGuard/wireguard-tools/blob/master/src/man/wg-quick.8#L95-L100",
+      "https://github.com/WireGuard/wireguard-tools/blob/master/src/man/wg-quick.8#L166-L171",
+      "https://github.com/WireGuard/wireguard-tools/blob/master/src/man/wg.8#L58"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(section 89)"
+  },
+  "`*.ovpn`": {
+   "section_no": 90,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "ovpn"
+    ],
+    "host_styles": [
+     "ovpn"
+    ]
+   },
+   "readers": [
+    "OpenVPN"
+   ],
+   "syntaxes": [
+    {
+     "id": "openvpn_file_refs",
+     "forms": [
+      "auth-user-pass /etc/openvpn/creds.txt",
+      "askpass /etc/openvpn/key-pass.txt",
+      "tls-auth ta.key 1",
+      "tls-crypt /etc/openvpn/tc.key",
+      "pkcs12 /etc/openvpn/client.p12"
+     ],
+     "regex": "(?:auth-user-pass|askpass|tls-auth|tls-crypt|tls-crypt-v2|pkcs12) +\\S+(?: +[01])?",
+     "allowed_in": "지시자 인자",
+     "resolved_when": "연결 시 파일 읽음 (auth-user-pass는 user/pass 2줄)",
+     "name_shape": "파일 경로",
+     "quoting": "-",
+     "pitfalls": [
+      "`<auth-user-pass>...</auth-user-pass>` 인라인 블록은 평문 값",
+      "설정 값에 `$VAR` 확장 없음 (문서에 없음)"
+     ],
+     "sources": [
+      "https://github.com/OpenVPN/openvpn/blob/master/doc/man-sections/client-options.rst#L61-L84",
+      "https://github.com/OpenVPN/openvpn/blob/master/doc/man-sections/tls-options.rst#L33-L40",
+      "https://github.com/OpenVPN/openvpn/blob/master/doc/man-sections/tls-options.rst#L236",
+      "https://github.com/OpenVPN/openvpn/blob/master/doc/man-sections/tls-options.rst#L302-L308",
+      "https://github.com/OpenVPN/openvpn/blob/master/doc/man-sections/tls-options.rst#L483-L526"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ovpn: `setenv NAME value` (스크립트에 넘길 환경변수). 값은 리터럴"
+  },
+  "`ipsec.secrets`": {
+   "section_no": 91,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "ipsec"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "strongSwan (stroke) / ipsec.secrets"
+   ],
+   "syntaxes": [
+    {
+     "id": "ipsec_secrets_refs",
+     "forms": [
+      ": RSA moonKey.pem",
+      ": RSA /etc/ipsec.d/private/key.pem %prompt",
+      ": P12 client.p12 %prompt",
+      "include ipsec.*.secrets"
+     ],
+     "regex": ": (?:RSA|ECDSA|P12) \\S+(?: (?:%prompt|\\\"[^\\\"]*\\\"))?|include \\S+",
+     "allowed_in": "RSA/ECDSA/P12 항목과 include 줄",
+     "resolved_when": "데몬 시작/재로드 시 파일 읽음, %prompt는 사용자에게 묻기",
+     "name_shape": "파일 경로 (상대는 ipsec.d/private 기준)",
+     "quoting": "암호문구는 따옴표 가능",
+     "pitfalls": [
+      "PSK/EAP/XAUTH 비밀은 값 자체 (참조 없음)"
+     ],
+     "sources": [
+      "https://github.com/strongswan/strongswan/blob/master/man/ipsec.secrets.5.in#L115-L160"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(ipsec)"
+  },
+  "`wpa_supplicant.conf`": {
+   "section_no": 92,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "wpa"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "wpa_supplicant"
+   ],
+   "syntaxes": [
+    {
+     "id": "wpa_ext_password",
+     "forms": [
+      "psk=ext:home_psk",
+      "password=ext:eap_password",
+      "ext_password_backend=file:/etc/wpa_supplicant/passwords.conf"
+     ],
+     "regex": "(?:psk|password)=ext:[A-Za-z0-9_-]+|ext_password_backend=(?:file:/\\S+|test:\\S+)",
+     "allowed_in": "network 블록 psk/password 값, 전역 ext_password_backend",
+     "resolved_when": "연결 시 외부 저장소(backend)에서 조회",
+     "name_shape": "외부 필드 이름",
+     "quoting": "따옴표 없음 (따옴표면 평문 passphrase)",
+     "pitfalls": [
+      "private_key=\"pkcs11:...\"/\"blob://name\"/\"hash://...\"는 키 위치 참조"
+     ],
+     "sources": [
+      "https://android.googlesource.com/platform/external/wpa_supplicant_8/+/refs/heads/main/wpa_supplicant/wpa_supplicant.conf#370",
+      "https://android.googlesource.com/platform/external/wpa_supplicant_8/+/refs/heads/main/wpa_supplicant/wpa_supplicant.conf#1094"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(wpa)"
+  },
+  "`id_rsa`, `id_ed25519`": {
+   "section_no": 93,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "pem"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "OpenSSH"
+   ],
+   "syntaxes": [],
+   "none_reason": "PEM/OpenSSH armor 키 파일. 파일 전체가 키 값, 참조 문법 없음",
+   "none_sources": [
+    "https://github.com/openssh/openssh-portable/blob/master/PROTOCOL.key",
+    "https://www.rfc-editor.org/rfc/rfc7468.txt"
+   ],
+   "host_note": "NO_HOST(pem)"
+  },
+  "`*.pem`, `*.key`": {
+   "section_no": 94,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "pem"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "OpenSSL"
+   ],
+   "syntaxes": [],
+   "none_reason": "PEM armor(`-----BEGIN ...-----`) 블록. 참조 문법 없음",
+   "none_sources": [
+    "https://www.rfc-editor.org/rfc/rfc7468.txt"
+   ],
+   "host_note": "NO_HOST(pem)"
+  },
+  "`*.p12`, `*.pfx` (바이너리, ASN.1 DER)": {
+   "section_no": 95,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "openssl-dump"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "OpenSSL / keytool"
+   ],
+   "syntaxes": [],
+   "none_reason": "바이너리 DER 컨테이너 (생성기는 openssl 출력 텍스트). 참조 문법 없음",
+   "none_sources": [
+    "https://www.rfc-editor.org/rfc/rfc7292.txt"
+   ],
+   "host_note": "NO_HOST(openssl-dump)"
+  },
+  "`*.jks` (바이너리)": {
+   "section_no": 96,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "text"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Java keytool"
+   ],
+   "syntaxes": [],
+   "none_reason": "바이너리 keystore (생성기는 keytool 출력 텍스트). 참조 문법 없음",
+   "none_sources": [
+    "https://docs.oracle.com/en/java/javase/21/docs/specs/man/keytool.html"
+   ],
+   "host_note": "NO_HOST(text)"
+  },
+  "systemd 유닛 파일": {
+   "section_no": 97,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "systemd"
+    ],
+    "host_styles": [
+     "systemd"
+    ]
+   },
+   "readers": [
+    "systemd (PID 1 / user manager)"
+   ],
+   "syntaxes": [
+    {
+     "id": "systemd_specifier",
+     "forms": [
+      "%d/api_token",
+      "%d/db_password",
+      "%h/.config/app/token",
+      "%i"
+     ],
+     "regex": "%[aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY](?:/[^\\s\\\"]*)?",
+     "allowed_in": "대부분 설정 값 (Environment=, ExecStart= 등; 지원 여부는 설정별)",
+     "resolved_when": "유닛 로드/실행 시",
+     "name_shape": "`%d`=$CREDENTIALS_DIRECTORY, `%h`=홈, `%i`=인스턴스",
+     "quoting": "-",
+     "pitfalls": [
+      "`%%`는 리터럴 `%`",
+      "Environment= 값에서는 `$VAR` 확장이 없고 `$`는 특별 의미 없음 → `Environment=TOKEN=${API_TOKEN}`은 리터럴; 자격증명 경로는 `%d/<id>`"
+     ],
+     "sources": [
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#Specifiers",
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Environment=",
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials"
+     ],
+     "not_forms": [
+      "%%d"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "systemd_credentials",
+     "forms": [
+      "LoadCredential=api_token:/etc/app/token",
+      "LoadCredentialEncrypted=db_password",
+      "ImportCredential=app.*",
+      "SetCredential=api_token:dev-only"
+     ],
+     "regex": "(?:LoadCredential|LoadCredentialEncrypted)=[A-Za-z0-9_.@-]+(?::\\S+)?|ImportCredential=\\S+|SetCredential(?:Encrypted)?=[A-Za-z0-9_.@-]+:.*",
+     "allowed_in": "[Service] 섹션",
+     "resolved_when": "서비스 시작 시 $CREDENTIALS_DIRECTORY/<id>로 제공",
+     "name_shape": "credential ID (파일명으로 쓸 수 있는 ASCII) + 경로/소켓",
+     "quoting": "-",
+     "pitfalls": [
+      "SetCredential= 값은 평문 (참조 아님)",
+      "상대 경로/ID만 주면 credstore 디렉터리에서 찾음"
+     ],
+     "sources": [
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#LoadCredential=ID:PATH"
+     ],
+     "kind": "reference"
+    },
+    {
+     "id": "systemd_exec_env_expansion",
+     "forms": [
+      "${CREDENTIALS_DIRECTORY}/api_token",
+      "$API_TOKEN",
+      "${API_TOKEN}"
+     ],
+     "regex": "\\$\\{[A-Za-z_][A-Za-z0-9_]*\\}(?:/[^\\s\\\"]*)?|\\$[A-Za-z_][A-Za-z0-9_]*",
+     "allowed_in": "ExecStart=/ExecStartPre= 등 명령줄만",
+     "resolved_when": "명령 실행 직전 (Environment=/EnvironmentFile= 값으로)",
+     "name_shape": "환경변수 이름",
+     "quoting": "`$FOO` 단독 단어는 공백으로 분리, `${FOO}`는 한 인자",
+     "pitfalls": [
+      "`$$`는 리터럴 `$`",
+      "`:` 접두 실행 파일은 확장 안 함",
+      "EnvironmentFile=은 파일 경로 참조"
+     ],
+     "sources": [
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#Command%20lines",
+      "https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#EnvironmentFile="
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host systemd: [Service]의 `Environment=NAME=value`. 이 위치는 `$VAR` 확장 없음, `%d`/`%h` 지정자만 확장"
+  },
+  "`crontab`": {
+   "section_no": 98,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "crontab"
+    ],
+    "host_styles": [
+     "crontab"
+    ]
+   },
+   "readers": [
+    "cron (cronie / Debian cron)",
+    "/bin/sh (명령 부분)"
+   ],
+   "syntaxes": [
+    {
+     "id": "cron_command_shell_var",
+     "forms": [
+      "$HOME/bin/daily.job",
+      "curl -H \"Authorization: Bearer $API_TOKEN\" https://api.example.com/ping"
+     ],
+     "regex": ".*\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*\\}).*",
+     "allowed_in": "명령 필드 (6번째 이후)",
+     "resolved_when": "작업 실행 시 SHELL(/bin/sh)이 확장",
+     "name_shape": "환경변수 (crontab의 `name = value` 포함)",
+     "quoting": "셸 인용",
+     "pitfalls": [
+      "`name = value` 환경 설정 줄의 값 확장은 man page에 정의되지 않음 (값은 따옴표로 공백 보존만)",
+      "명령 안 `%`는 줄바꿈으로 바뀜 → `\\%`로 이스케이프"
+     ],
+     "sources": [
+      "https://man7.org/linux/man-pages/man5/crontab.5.html",
+      "https://manpages.debian.org/bookworm/cron/crontab.5.en.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host crontab: 첫 작업 줄 앞 `NAME=value` 환경 설정. 이 값의 `$X` 확장은 문서에 없음 → 리터럴로 취급하는 게 안전"
+  },
+  "`supervisord.conf`": {
+   "section_no": 99,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": [
+     "ini_tight"
+    ]
+   },
+   "readers": [
+    "Supervisor (3.2+)"
+   ],
+   "syntaxes": [
+    {
+     "id": "supervisor_env_expansion",
+     "forms": [
+      "%(ENV_API_TOKEN)s",
+      "%(ENV_LOGLEVEL)s",
+      "%(here)s/secrets/token",
+      "%(program_name)s"
+     ],
+     "regex": "[^\\s%]*%\\((?:ENV_[A-Za-z_][A-Za-z0-9_]*|here|program_name|process_num|group_name|host_node_name)\\)[sd][^\\s%]*",
+     "allowed_in": "모든 옵션 (3.2+)",
+     "resolved_when": "supervisord 시작 시 (시작 시점 환경)",
+     "name_shape": "`ENV_<변수명>`, `here` 등 정해진 이름",
+     "quoting": "-",
+     "pitfalls": [
+      "`%%`는 리터럴 `%` (Python 보간)",
+      "`${VAR}`/`$VAR`는 리터럴"
+     ],
+     "sources": [
+      "https://supervisord.org/configuration.html#environment-variables"
+     ],
+     "not_forms": [
+      "${API_TOKEN}"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "생성기 host ini_tight: `[group]` key=value. `%(ENV_X)s`는 실제 확장 (미정의면 오류)"
+  },
+  "`sasl_passwd` (Postfix)": {
+   "section_no": 100,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "postmap"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "Postfix postmap lookup table"
+   ],
+   "syntaxes": [],
+   "none_reason": "`[host]:port user:password` lookup table 줄. 참조 문법 없음 (main.cf의 smtp_sasl_password_maps가 이 파일을 가리킴)",
+   "none_sources": [
+    "https://www.postfix.org/SASL_README.html"
+   ],
+   "host_note": "NO_HOST(postmap)"
+  },
+  "`.msmtprc`": {
+   "section_no": 101,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "msmtp"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "msmtp"
+   ],
+   "syntaxes": [
+    {
+     "id": "msmtp_passwordeval",
+     "forms": [
+      "passwordeval \"gpg --no-tty -q -d ~/.msmtp-password.gpg\"",
+      "passwordeval pass show mail/smtp"
+     ],
+     "regex": "passwordeval +\\S.*",
+     "allowed_in": "account 블록 명령",
+     "resolved_when": "인증 시 명령 stdout을 비밀번호로 사용",
+     "name_shape": "셸 명령",
+     "quoting": "-",
+     "pitfalls": [
+      "password를 쓰지 않으면 시스템 key ring(Gnome key ring, macOS Keychain)에서 찾는 방법이 문서의 첫 번째 방법",
+      "파일 이름 앞 `~`는 $HOME으로 치환 (경로 명령에서)"
+     ],
+     "sources": [
+      "https://marlam.de/msmtp/msmtp.html#index-passwordeval",
+      "https://marlam.de/msmtp/msmtp.html#Authentication"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(msmtp)"
+  },
+  "`.fetchmailrc`": {
+   "section_no": 102,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "fetchmail"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "fetchmail"
+   ],
+   "syntaxes": [],
+   "none_reason": "password는 rc 파일의 평문 토큰. 생략하면 ~/.netrc를 찾고 그다음 프롬프트. rc 문법에 치환/명령 참조 없음",
+   "none_sources": [
+    "https://www.fetchmail.info/fetchmail-man.html#using-netrc-files"
+   ],
+   "host_note": "NO_HOST(fetchmail)"
+  },
+  "`/etc/fstab` (cifs)": {
+   "section_no": 103,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "fstab"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "mount / mount.cifs"
+   ],
+   "syntaxes": [
+    {
+     "id": "cifs_credentials_option",
+     "forms": [
+      "credentials=/etc/samba/creds/share",
+      "cred=/root/.smbcred"
+     ],
+     "regex": "(?:credentials|cred)=/\\S+",
+     "allowed_in": "4번째 필드(마운트 옵션) 안",
+     "resolved_when": "mount 시 파일에서 username/password/domain 읽음",
+     "name_shape": "파일 경로",
+     "quoting": "공백은 `\\040`",
+     "pitfalls": [
+      "fstab에는 변수 확장 없음",
+      "password 옵션 생략 시 환경변수 PASSWD / PASSWD_FILE (mount.cifs, 파일 밖)"
+     ],
+     "sources": [
+      "https://man7.org/linux/man-pages/man8/mount.cifs.8.html",
+      "https://man7.org/linux/man-pages/man5/fstab.5.html"
+     ],
+     "kind": "reference"
+    }
+   ],
+   "host_note": "NO_HOST(fstab)"
+  },
+  "Samba/CIFS credentials 파일": {
+   "section_no": 104,
+   "group": "네트워크 / 키 파일 / OS",
+   "generator": {
+    "formats": [
+     "ini"
+    ],
+    "host_styles": []
+   },
+   "readers": [
+    "mount.cifs"
+   ],
+   "syntaxes": [],
+   "none_reason": "`username=`, `password=`, `password2=`, `domain=` 줄만 읽는 평문 파일. 참조 문법 없음",
+   "none_sources": [
+    "https://man7.org/linux/man-pages/man8/mount.cifs.8.html"
+   ],
+   "host_note": "NO_HOST(section 104)"
+  }
+ },
+ "host_styles": {
+  "dotenv": {
+   "format": "dotenv",
+   "sections": [
+    "`.env` / `.env.production` / `.env.local`"
+   ],
+   "note": "KEY=VALUE 줄. 참조 해석은 읽는 프로그램에 따라 다름 (compose / python-dotenv / dotenv-expand / Ruby dotenv / op run)",
+   "extra_syntax_ids": []
+  },
+  "shell": {
+   "format": "shell",
+   "sections": [],
+   "note": "`export NAME=value`. 현재 어떤 section도 shell 형식을 쓰지 않음 (HOSTS에만 있음). POSIX sh 파라미터 확장",
+   "extra_syntax_ids": [
+    "posix_shell_expansion"
+   ]
+  },
+  "dockerfile": {
+   "format": "dockerfile",
+   "sections": [
+    "`Dockerfile`"
+   ],
+   "note": "ENV/ARG 줄. ENV 값은 builder가 `$VAR`/`${VAR}` 치환",
+   "extra_syntax_ids": []
+  },
+  "systemd": {
+   "format": "systemd",
+   "sections": [
+    "systemd 유닛 파일"
+   ],
+   "note": "[Service] Environment=. `$` 확장 없음, `%d`/`%h` 등 지정자만",
+   "extra_syntax_ids": []
+  },
+  "crontab": {
+   "format": "crontab",
+   "sections": [
+    "`crontab`"
+   ],
+   "note": "`NAME=value` 환경 줄. 값 확장 문서 없음; 명령 부분만 /bin/sh 확장",
+   "extra_syntax_ids": []
+  },
+  "nginx": {
+   "format": "nginx",
+   "sections": [
+    "`nginx.conf`"
+   ],
+   "note": "main context `env NAME=value;`. env 값 확장 없음",
+   "extra_syntax_ids": []
+  },
+  "haproxy": {
+   "format": "haproxy",
+   "sections": [
+    "`haproxy.cfg`"
+   ],
+   "note": "global `setenv NAME value`. 큰따옴표 값 안 `$VAR`/`${VAR}`는 파싱 시 확장",
+   "extra_syntax_ids": []
+  },
+  "apache": {
+   "format": "apache",
+   "sections": [
+    "`httpd.conf`"
+   ],
+   "note": "`SetEnv NAME value`. `${VAR}`는 Define/시작 환경변수로 파싱 시 확장",
+   "extra_syntax_ids": []
+  },
+  "ovpn": {
+   "format": "ovpn",
+   "sections": [
+    "`*.ovpn`"
+   ],
+   "note": "`setenv NAME value`. 확장 문법 없음",
+   "extra_syntax_ids": []
+  },
+  "ini": {
+   "format": "ini",
+   "sections": [
+    "`~/.aws/credentials`",
+    "`~/.aws/config`",
+    "`~/.s3cfg`",
+    "`rclone.conf`",
+    "`grafana.ini`",
+    "`.my.cnf` / `my.cnf`"
+   ],
+   "note": "`[group]` key = value. 파서마다 다름: RawConfigParser(aws, pip, twine)=없음, interpolation=None(OCI)=없음, BasicInterpolation(boto, knack)=`%(x)s`, Grafana=`$__env{}`/`${}`, supervisord=`%(ENV_X)s`, s3cmd=값 전체 `$VAR`(알려진 옵션만)",
+   "extra_syntax_ids": [
+    "python_configparser_interpolation"
+   ]
+  },
+  "ini_tight": {
+   "format": "ini",
+   "sections": [
+    "`~/.oci/config`",
+    "`supervisord.conf`"
+   ],
+   "note": "ini와 같음 (key=value 공백 없음)",
+   "extra_syntax_ids": [
+    "python_configparser_interpolation"
+   ]
+  },
+  "ini_colon": {
+   "format": "ini",
+   "sections": [
+    "`~/.boto`",
+    "`~/.pypirc`",
+    "`pip.conf`"
+   ],
+   "note": "ini와 같음 (key: value 허용)",
+   "extra_syntax_ids": [
+    "python_configparser_interpolation"
+   ]
+  },
+  "ini_ansible": {
+   "format": "ini",
+   "sections": [
+    "Ansible inventory/hosts, `group_vars/`, `host_vars/`"
+   ],
+   "note": "`[group:vars]` key=value. Ansible이 사용 시점에 Jinja2 `{{ }}` 템플릿",
+   "extra_syntax_ids": []
+  },
+  "properties": {
+   "format": "properties",
+   "sections": [
+    "`gradle.properties`",
+    "`application.yml` / `application.properties` (Spring Boot)",
+    "Kafka `server.properties`"
+   ],
+   "note": "`group.key=value`. java.util.Properties 자체는 치환 없음; Spring Boot `${}`, Kafka provider `${alias:path:key}`가 읽는 쪽에서 해석",
+   "extra_syntax_ids": []
+  },
+  "sysctl": {
+   "format": "sysctl",
+   "sections": [
+    "`rabbitmq.conf`"
+   ],
+   "note": "`group.key = value` (rabbitmq.conf). `$(VAR)` 파싱 전 치환",
+   "extra_syntax_ids": []
+  },
+  "npmrc": {
+   "format": "npmrc",
+   "sections": [
+    "`~/.npmrc`"
+   ],
+   "note": "`group.key=value`. `${VAR}`/`${VAR?}`는 key와 값 모두 치환",
+   "extra_syntax_ids": []
+  },
+  "yaml": {
+   "format": "yaml",
+   "sections": [
+    "Helm `values.yaml`",
+    "`kustomization.yaml`",
+    "Ansible inventory/hosts, `group_vars/`, `host_vars/`",
+    "Puppet Hiera yaml",
+    "`.github/workflows/*.yml`",
+    "`.circleci/config.yml`",
+    "`.travis.yml`",
+    "`bitbucket-pipelines.yml`",
+    "`azure-pipelines.yml`",
+    "`buildspec.yml`",
+    "`cloudbuild.yaml`",
+    "`.drone.yml`",
+    "`.yarnrc.yml`",
+    "`~/.gem/credentials`",
+    "`prometheus.yml`",
+    "`alertmanager.yml`",
+    "`datadog.yaml`",
+    "`newrelic.yml`",
+    "`application.yml` / `application.properties` (Spring Boot)",
+    "`config/database.yml` (Rails)",
+    "`serverless.yml` (Serverless Framework, AWS)",
+    "`app.yaml` (Google App Engine)",
+    "`mongod.conf`",
+    "`traefik.yml`"
+   ],
+   "note": "최상위 `<group>:` 맵. YAML 자체의 `&anchor`/`*alias`는 구조 참조(비밀 참조 아님). 치환 문법은 읽는 프로그램 것",
+   "extra_syntax_ids": [
+    "yaml_alias"
+   ]
+  },
+  "yaml_compose": {
+   "format": "yaml",
+   "sections": [
+    "`docker-compose.yml`"
+   ],
+   "note": "최상위 `x-<group>:`. compose 치환 적용",
+   "extra_syntax_ids": []
+  },
+  "yaml_gitlab": {
+   "format": "yaml",
+   "sections": [
+    "`.gitlab-ci.yml`"
+   ],
+   "note": "`.group:` hidden key. 확장은 keyword 기준이라 hidden key 값은 그대로",
+   "extra_syntax_ids": []
+  },
+  "yaml_dotted": {
+   "format": "yaml",
+   "sections": [
+    "`filebeat.yml`",
+    "`logstash.yml` / keystore (짧게)",
+    "`elasticsearch.yml`",
+    "`kibana.yml`"
+   ],
+   "note": "최상위 `group.key: value` (filebeat/logstash/ES/kibana). Elastic 계열 `${VAR}`/`${VAR:default}` 치환",
+   "extra_syntax_ids": []
+  },
+  "yaml_k8s": {
+   "format": "yaml",
+   "sections": [
+    "Kubernetes Secret 매니페스트",
+    "Kubernetes ConfigMap"
+   ],
+   "note": "추가 Secret(stringData)/ConfigMap(data) 문서. API server는 치환 없음",
+   "extra_syntax_ids": []
+  },
+  "yaml_kubeconfig": {
+   "format": "yaml",
+   "sections": [
+    "`~/.kube/config`"
+   ],
+   "note": "`extensions[].extension` 맵. 치환 없음",
+   "extra_syntax_ids": []
+  },
+  "yaml_pulumi": {
+   "format": "yaml",
+   "sections": [
+    "`Pulumi.<stack>.yaml`"
+   ],
+   "note": "`config:` 아래 `ns:key`. 치환 없음 (`secure:`만 특수)",
+   "extra_syntax_ids": []
+  },
+  "yaml_cfn": {
+   "format": "yaml",
+   "sections": [
+    "CloudFormation 템플릿"
+   ],
+   "note": "`Mappings.<G>.Config.<key>`. 내장 함수 불가 위치",
+   "extra_syntax_ids": []
+  },
+  "json": {
+   "format": "json",
+   "sections": [
+    "`~/.docker/config.json`",
+    "`terraform.tfvars`, `*.auto.tfvars`",
+    "`terraform.tfstate`",
+    "`credentials.tfrc.json`, `.terraformrc`",
+    "GCP 서비스 계정 키 JSON",
+    "`application_default_credentials.json`",
+    "`~/.azure/`",
+    "Composer `auth.json`",
+    "`appsettings.json` (.NET)",
+    "`vercel.json`",
+    "`google-services.json`",
+    "`firebase.json`",
+    "`acme.json`"
+   ],
+   "note": "JSON 객체 추가. JSON(RFC 8259)에는 참조 문법 없음; 해석은 읽는 프로그램 것 (대부분 없음)",
+   "extra_syntax_ids": []
+  },
+  "toml": {
+   "format": "toml",
+   "sections": [
+    "`netlify.toml`"
+   ],
+   "note": "`[group]`/inline table. TOML 사양에 참조/치환 없음 (netlify는 signed만 예외)",
+   "extra_syntax_ids": []
+  },
+  "xml": {
+   "format": "xml",
+   "sections": [
+    "Jenkins `credentials.xml`",
+    "`~/.m2/settings.xml`",
+    "`NuGet.config`"
+   ],
+   "note": "element/attribute. XML 엔티티 참조 `&name;`(DTD 정의, 외부 엔티티 SYSTEM)는 XML 문법; Maven `${env.X}`, NuGet `%X%`는 프로그램 것",
+   "extra_syntax_ids": [
+    "xml_entity_reference"
+   ]
+  },
+  "hcl_locals": {
+   "format": "hcl",
+   "sections": [
+    "`*.tf`",
+    "`*.pkr.hcl` (Packer)"
+   ],
+   "note": "`locals { g = { k = v } }` (Terraform/Packer). 값 자리 식 `var.x`, `data.*`, 함수",
+   "extra_syntax_ids": []
+  },
+  "hcl_top": {
+   "format": "hcl",
+   "sections": [
+    "`terraform.tfvars`, `*.auto.tfvars`",
+    "`credentials.tfrc.json`, `.terraformrc`"
+   ],
+   "note": "최상위 `g = { k = v }` (tfvars/.terraformrc). tfvars는 식 불가, .terraformrc는 ExpandEnv 3개 필드만",
+   "extra_syntax_ids": []
+  },
+  "ruby_vagrant": {
+   "format": "ruby",
+   "sections": [
+    "`Vagrantfile`"
+   ],
+   "note": "`g = { k: v }` Ruby 해시. `ENV['X']`, `\"#{...}\"`",
+   "extra_syntax_ids": []
+  },
+  "ruby_knife": {
+   "format": "ruby",
+   "sections": [
+    "`knife.rb` (Chef, config.rb와 동일 설정)"
+   ],
+   "note": "`knife[:g] = { k: v }`. Ruby 식",
+   "extra_syntax_ids": []
+  },
+  "groovy": {
+   "format": "groovy",
+   "sections": [
+    "`Jenkinsfile`"
+   ],
+   "note": "`def g = [k: v]` Groovy 맵. `env.X`, `\"${...}\"` GString",
+   "extra_syntax_ids": []
+  },
+  "python": {
+   "format": "python",
+   "sections": [
+    "`settings.py` (Django)"
+   ],
+   "note": "`G = dict(k=v)`. Python 식 `os.environ[...]`",
+   "extra_syntax_ids": []
+  },
+  "php": {
+   "format": "php",
+   "sections": [
+    "`wp-config.php`"
+   ],
+   "note": "`$g = ['k' => 'v'];` 작은따옴표. `getenv('X')`; 작은따옴표 문자열은 변수 확장 없음",
+   "extra_syntax_ids": []
+  },
+  "logstash": {
+   "format": "logstash",
+   "sections": [
+    "`logstash.conf` (플러그인 옵션)"
+   ],
+   "note": "`mutate { add_field => { \"k\" => v } }`. `${VAR}`/`${VAR:default}` 치환, `%{field}`는 이벤트 필드",
+   "extra_syntax_ids": []
+  },
+  "jaas": {
+   "format": "jaas",
+   "sections": [
+    "JAAS `.conf`"
+   ],
+   "note": "LoginModule option `k=\"v\"`. `${system.property}` 확장",
+   "extra_syntax_ids": []
+  }
+ },
+ "host_extra_syntaxes": {
+  "posix_shell_expansion": {
+   "id": "posix_shell_expansion",
+   "forms": [
+    "$API_TOKEN",
+    "${API_TOKEN}",
+    "${API_TOKEN:-dev}",
+    "${API_TOKEN-dev}",
+    "${API_TOKEN:=dev}",
+    "${API_TOKEN:?unset}",
+    "${API_TOKEN:+x}",
+    "$(cat /run/secrets/api_token)",
+    "`cat /run/secrets/api_token`"
+   ],
+   "regex": "\\$(?:[A-Za-z_][A-Za-z0-9_]*|\\{[A-Za-z_][A-Za-z0-9_]*(?::?[-=?+](?:[^{}]|\\$\\{[^{}]*\\})*)?\\}|\\([^()]*\\))|`[^`]+`",
+   "allowed_in": "셸이 읽는 단어 (따옴표 없음/큰따옴표)",
+   "resolved_when": "셸이 그 줄을 실행할 때",
+   "name_shape": "환경변수 이름",
+   "quoting": "작은따옴표 안은 리터럴",
+   "pitfalls": [
+    "`$$`는 셸에서 PID (리터럴 `$` 아님)",
+    "`%VAR%`는 cmd.exe 문법"
+   ],
+   "sources": [
+    "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_06_02"
+   ],
+   "not_forms": [
+    "'$API_TOKEN'"
+   ],
+   "kind": "reference"
+  },
+  "python_configparser_interpolation": {
+   "id": "python_configparser_interpolation",
+   "forms": [
+    "%(home_dir)s",
+    "%(api_token)s",
+    "${api_token}",
+    "${secrets:api_token}"
+   ],
+   "regex": "%\\([A-Za-z0-9_.-]+\\)s|\\$\\{(?:[A-Za-z0-9_.-]+:)?[A-Za-z0-9_.-]+\\}",
+   "allowed_in": "값 (ConfigParser 인스턴스 설정에 따라)",
+   "resolved_when": "get() 시",
+   "name_shape": "같은 섹션/DEFAULT 옵션 (`%(x)s`, BasicInterpolation) 또는 `${section:option}` (ExtendedInterpolation)",
+   "quoting": "-",
+   "pitfalls": [
+    "RawConfigParser / interpolation=None이면 둘 다 리터럴",
+    "BasicInterpolation에서 `%%`는 리터럴 `%`, 단독 `%`는 오류",
+    "환경변수가 아니라 같은 파일 안 값 참조"
+   ],
+   "sources": [
+    "https://docs.python.org/3/library/configparser.html#configparser.BasicInterpolation",
+    "https://docs.python.org/3/library/configparser.html#configparser.ExtendedInterpolation"
+   ],
+   "kind": "reference"
+  },
+  "yaml_alias": {
+   "id": "yaml_alias",
+   "forms": [
+    "*db_creds",
+    "<<: *defaults"
+   ],
+   "regex": "(?:<<: )?\\*[^\\s,\\[\\]{}]+",
+   "allowed_in": "YAML 노드 위치",
+   "resolved_when": "YAML 파싱 시 (anchor `&x` 노드 복사)",
+   "name_shape": "anchor 이름",
+   "quoting": "-",
+   "pitfalls": [
+    "외부 비밀 참조 아님 (같은 문서 안 노드 재사용)",
+    "`<<` merge key는 YAML 1.1 관례"
+   ],
+   "sources": [
+    "https://yaml.org/spec/1.2.2/#692-node-anchors",
+    "https://yaml.org/spec/1.2.2/#71-alias-nodes"
+   ],
+   "kind": "structural"
+  },
+  "xml_entity_reference": {
+   "id": "xml_entity_reference",
+   "forms": [
+    "&api_token;",
+    "<!ENTITY api_token SYSTEM \"file:///run/secrets/api_token\">"
+   ],
+   "regex": "&[A-Za-z_][A-Za-z0-9._-]*;|<!ENTITY [A-Za-z_][A-Za-z0-9._-]* SYSTEM \\\"[^\\\"]+\\\">",
+   "allowed_in": "DTD가 있는 XML 문서의 텍스트/속성 값",
+   "resolved_when": "XML 파서가 엔티티를 확장할 때 (외부 엔티티는 파서 설정에 따라 금지)",
+   "name_shape": "엔티티 이름 / 시스템 식별자 URI",
+   "quoting": "-",
+   "pitfalls": [
+    "`&amp;` `&lt;` 등 미리 정의된 엔티티는 문자 이스케이프",
+    "많은 파서가 외부 엔티티를 막음 (XXE 방지) → 실제 설정 파일에서는 드묾"
+   ],
+   "sources": [
+    "https://www.w3.org/TR/xml/#sec-entity-decl",
+    "https://www.w3.org/TR/xml/#sec-external-ent"
+   ],
+   "kind": "reference"
+  }
+ }
+}

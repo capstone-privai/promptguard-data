@@ -129,7 +129,7 @@ def convert(raw: Path = RAW):
             if a["part"] == 2:
                 row.update(format=e["format"], key=a["key"], qualified_key=a["qualified_key"], separator=a["separator"],
                            syntax=a["syntax"], role=a["role"], pair_value_kind=a["pair_value_kind"],
-                           trap_category=a["trap_category"])
+                           trap_category=a["trap_category"], **({"reference": a["reference"]} if "reference" in a else {}))
             labels.append(row)
             stats[f"part{a['part']}_{'gold' if a['gold'] else a['kind']}"] += 1
         for x in extra:

@@ -18,11 +18,13 @@ One dataset, two kinds of labels in the same files (README_infra-config.md):
 Outputs, under --out:
   files/<session_id>/<path>   one file per example, at a path of its type (home/<user>/.aws/credentials, values.yaml)
   examples.jsonl              one row per file: session_id, path, format, section and item, group_id (the five
-                              examples of one item share it), and p2 (host style, pairs, block offsets) on a file
-                              that carries part 2 pairs
+                              examples of one item share it), and p2 (host style, pairs, reference traps, block
+                              offsets, ref_block when the reference traps sit elsewhere) on a file that carries pairs
   annotations.jsonl           one row per labeled value: file, line, column, char span, gold, kind, type, value kind,
                               section/item, part (1 or 2), for part 2 key, qualified key, separator, syntax, role,
-                              trap category and locator, and the sha256 of the value (no values: they are in the files)
+                              trap category and locator (a reference trap also: reference = syntax, form, family,
+                              name shape, hint_free, placement, policy section, host style), and the sha256 of the
+                              value (no values: they are in the files)
   coverage.csv, coverage.md   part 1: section -> item -> examples and labels (no values); coverage.md per section
   manifest.json               counts and sha256 of the files above
 
@@ -44,6 +46,7 @@ import re
 import shutil
 
 import infra_config_grammar as GR
+import infra_config_reference as REF
 import infra_config_values as IV
 from label_rules import common_outside_slot, exclusion_kind, expected_type, normalize_span
 from value_gen import ALNUM, B64, B64URL, HEX, Draw
@@ -269,26 +272,28 @@ def _sub(ctx):
     return lambda text: CTX.sub(lambda m: ctx[m.group(1)], text)
 
 
-def part2_check(template: str, start: int, end: int, entries: list[dict], fmt: str, info: dict):
-    """A build_example check for a file with embedded part 2 pairs (template[start:end] is the block): locate the
-    block and the pair values in the rendered text and read them back with the host format's grammar
-    (infra_config_grammar.check). Fills info with the rendered block, the token index of the first pair value and
-    the rendered locators."""
+def part2_check(template: str, blocks: list, entries: list[dict], fmt: str, info: dict, path: str):
+    """A build_example check for a file with embedded part 2 pairs (blocks: the inserted ranges of template, the
+    block first): locate the blocks and the pair values in the rendered text and read them back with the host
+    format's grammar (infra_config_grammar.check, which also validates every reference trap). Fills info with the
+    rendered blocks, the token index of every pair value and the rendered locators."""
     def check(text, tokens, ctx):
         sub = _sub(ctx)
-        k = len(TOKEN.findall(sub(template[:start])))
+        ks = [len(TOKEN.findall(sub(template[:e["tpos"]]))) for e in entries]
 
         def offset(pos):
             pre = sub(template[:pos])
             return len(pre) + sum((t.end - t.start) - len(m.group(0)) for t, m in zip(tokens, TOKEN.finditer(pre)))
-        block = (offset(start), offset(end))
-        rows = [{"start": t.start, "end": t.end, "locator": json.loads(sub(json.dumps(e["locator"], ensure_ascii=False)))}
-                for e, t in zip(entries, tokens[k:k + len(entries)])]
+        ranges = [(offset(a), offset(b)) for a, b in blocks]
+        rows = [{"start": tokens[k].start, "end": tokens[k].end,
+                 "locator": json.loads(sub(json.dumps(e["locator"], ensure_ascii=False))),
+                 **({"reference": {**e["reference"], "path": path}} if "reference" in e else {})}
+                for e, k in zip(entries, ks)]
         try:
-            GR.check(fmt, text, rows, block)
+            GR.check(fmt, text, rows, ranges)
         except GR.GrammarError as err:
             raise Retry(f"grammar: {err}")
-        info.update(k=k, block=block, rows=rows, sub=sub)
+        info.update(ks=ks, blocks=ranges, rows=rows, sub=sub)
     return check
 
 
@@ -299,6 +304,7 @@ def part1(spec: list[SpecSection], catalog: list[dict]):
     if problems := check_catalog(spec, catalog):
         raise SystemExit("catalog does not match the spec:\n  " + "\n  ".join(problems))
     pair_no = carrier_no = 0
+    ref_counter = {}
     for s, c in zip(spec, catalog):
         for item, (anchor, template, *override) in zip(s.items, c["items"]):
             forms = override[0] if override else c["forms"]
@@ -319,9 +325,11 @@ def part1(spec: list[SpecSection], catalog: list[dict]):
                     style, n_pairs = G.host_style(s.number, form["format"]), 1 + carrier_no % 3
                     d = Draw(f"{SEED}:{sid}:p2")
                     groups = G.plan(pair_no, n_pairs, carrier_no, d, full, form["format"])
-                    full, start, end, entries = G.embed(style, full, groups, d)
-                    check = part2_check(full, start, end, entries, form["format"], info)
-                    p2 = {"style": style, "pairs": n_pairs, "pair_no": pair_no}
+                    refs = G.plan_refs(groups, pair_no, n_pairs, Draw(f"{SEED}:{sid}:ref"), full, style, s.number,
+                                       paths[v % len(paths)], ref_counter)
+                    full, blocks, entries = G.embed(style, full, groups + refs, d)
+                    check = part2_check(full, blocks, entries, form["format"], info, paths[v % len(paths)])
+                    p2 = {"style": style, "pairs": n_pairs, "pair_no": pair_no, "references": len(refs)}
                     pair_no += n_pairs
                     carrier_no += 1
                 p, text, tokens, attempts = build_example(sid, full, v, quotes[v % len(quotes)],
@@ -330,14 +338,17 @@ def part1(spec: list[SpecSection], catalog: list[dict]):
                     raise SystemExit(f"{sid}: example has no labeled value")
                 labels = [{"section_no": s.number, "item_no": item.number, "part": 1, **vars(t)} for t in tokens]
                 if p2:
-                    p2["block"] = list(info["block"])
+                    p2["block"] = list(info["blocks"][0])
+                    if len(info["blocks"]) > 1:
+                        p2["ref_block"] = list(info["blocks"][1])
                     sub = info["sub"]
-                    for n, (e, row) in enumerate(zip(entries, info["rows"])):
-                        labels[info["k"] + n].update(
+                    for k, e, row in zip(info["ks"], entries, info["rows"]):
+                        labels[k].update(
                             part=2, format=form["format"], host_style=e["host_style"], key=e["key"],
                             qualified_key=sub(e["qualified_key"]), group=sub(e["group"]), separator=e["separator"],
                             syntax=e["syntax"], role=e["role"], pair_value_kind=e["value_kind"],
-                            trap_category=e["category"], locator=row["locator"])
+                            trap_category=e["category"], locator=row["locator"],
+                            **({"reference": e["reference"]} if "reference" in e else {}))
                 yield {
                     "session_id": sid, "part": 1, "path": p, "format": form["format"],
                     "group_id": f"ic-p1-s{s.number:03d}-i{item.number:02d}",
@@ -519,21 +530,33 @@ def verify_part2(examples, annotations, texts) -> list[str]:
                 problems.append(f"{e['session_id']}: part 2 labels in a file without pairs")
             continue
         roles = Counter(a["role"] for a in rows)
-        if roles != {"positive": e["p2"]["pairs"], "trap": e["p2"]["pairs"], "near_miss": 1}:
-            problems.append(f"{e['session_id']}: part 2 roles {dict(roles)} for {e['p2']['pairs']} pairs")
+        n_refs = e["p2"]["pairs"] if REF.policy_for(e["section_no"], e["p2"]["style"], e["path"]) else 0
+        want = {"positive": e["p2"]["pairs"], "trap": e["p2"]["pairs"], "near_miss": 1, **({"reference": n_refs} if n_refs else {})}
+        if roles != want or e["p2"].get("references", 0) != n_refs:
+            problems.append(f"{e['session_id']}: part 2 roles {dict(roles)} for {e['p2']['pairs']} pairs ({n_refs} references)")
         pos = Counter(a["key"] for a in rows if a["role"] == "positive")
         trap = Counter(a["key"] for a in rows if a["role"] == "trap")
-        if pos != trap:
-            problems.append(f"{e['session_id']}: positive keys {dict(pos)} but trap keys {dict(trap)}")
+        ref = Counter(a["key"] for a in rows if a["role"] == "reference")
+        if pos != trap or (n_refs and pos != ref):
+            problems.append(f"{e['session_id']}: positive keys {dict(pos)} but trap keys {dict(trap)}, reference keys {dict(ref)}")
+        if any(a["kind"] != "reference" for a in rows if a["role"] == "reference"):
+            problems.append(f"{e['session_id']}: a reference trap is not labeled reference")
         if any(a["gold"] != (a["role"] == "positive") for a in rows):
             problems.append(f"{e['session_id']}: a part 2 trap is gold or a positive is not")
         if G.host_style(e["section_no"], e["format"]) != e["p2"]["style"]:
             problems.append(f"{e['session_id']}: host style {e['p2']['style']} is not the format's")
+        rows = [dict(a, reference={**a["reference"], "path": e["path"]}) if "reference" in a else a for a in rows]
         try:
-            GR.check(e["format"], texts.get(e["session_id"], ""), rows, tuple(e["p2"]["block"]))
+            GR.check(e["format"], texts.get(e["session_id"], ""), rows, part2_blocks(e))
         except GR.GrammarError as err:
             problems.append(f"{e['session_id']}: grammar: {err}")
     return problems
+
+
+def part2_blocks(e: dict) -> list:
+    """The inserted ranges of a carrying example: the block, then the reference block (if a writer put the
+    reference traps elsewhere in the file)."""
+    return [tuple(e["p2"]["block"])] + ([tuple(e["p2"]["ref_block"])] if "ref_block" in e["p2"] else [])
 
 
 def summary(spec, examples, texts, annotations) -> dict:
@@ -572,10 +595,30 @@ def part2_summary(examples, p2, kinds) -> dict:
         "trap_categories": count(a["trap_category"] for a in by_role("trap")),
         "trap_kinds": count(a["pair_value_kind"] for a in by_role("trap")),
         "near_miss_keys": count(a["key"] for a in by_role("near_miss")),
+        "references": reference_summary(examples, by_role("reference")),
         "separators": count(a["separator"] for a in p2),
         "separators_by_format": {f: dict(sorted(c.items())) for f, c in sorted(sep_by_format.items())},
         "syntax": count(a["syntax"] for a in p2),
         "grammar_check": {f: GR.METHOD[f] for f in sorted(sep_by_format)},
+    }
+
+
+def reference_summary(examples, refs) -> dict:
+    """Reference traps (infra_config_reference.py): counts by host style, section, syntax, family, name shape."""
+    count = lambda xs: dict(sorted(Counter(xs).items()))  # noqa: E731
+    carriers = [e for e in examples if "p2" in e]
+    with_refs = [e for e in carriers if e["p2"].get("references")]
+    return {
+        "labels": len(refs), "carrier_files": len(with_refs),
+        "pairs_with_reference": sum(e["p2"]["pairs"] for e in with_refs),
+        "pairs_without_reference": sum(e["p2"]["pairs"] for e in carriers if not e["p2"].get("references")),
+        "by_host_style": count(a["host_style"] for a in refs), "by_section": count(a["section_no"] for a in refs),
+        "by_syntax": count(a["reference"]["syntax"] for a in refs), "by_form": count(a["reference"]["form"] for a in refs),
+        "by_family": count(a["reference"]["family"] for a in refs), "by_placement": count(a["reference"]["placement"] for a in refs),
+        "by_name_shape": count(a["reference"]["name_shape"] for a in refs),
+        "hint_free": sum(a["reference"]["hint_free"] for a in refs), "keys": count(a["key"] for a in refs),
+        "skipped": {f"{s}/{st}": REF.SKIP.get((s, st), "no policy") for s, st in sorted(
+            {(e["section_no"], e["p2"]["style"]) for e in carriers if not e["p2"].get("references")})},
     }
 
 

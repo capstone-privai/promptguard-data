@@ -12,8 +12,8 @@
   },
   "assignment_unit": "one spec item (its 5 examples, part 2 pairs embedded in one of them)",
   "inputs": {
-    "gold": "3b81e4022d4d52029e6b8bb27217ed82815335a97bf45177d245467ac9f66635",
-    "sessions": "42e7146b0e2ce8f0aa79bb23e431f601c94a828c91fa51ba475046ce8bc5105b"
+    "gold": "0d9544452a52888656fdb123835ca69001748f968e4429dd8b8f93af161c959d",
+    "sessions": "b2805c039a1af1e656ce129ef5a0f940ae3a43268718f540c540ecbe41b2daf7"
   },
   "per_part": true,
   "seed": "infra-config-v1",

@@ -162,6 +162,23 @@ EXCLUDED_VALUE = [
                         r"|krb5\w*|pbkdf2[\w-]*)\$"
                         r"|^\{(?:S?SHA\d*|S?MD5|CRYPT|BCRYPT|PBKDF2[\w-]*)\}|^(?:pbkdf2|argon2|bcrypt|scrypt|sha\d+|md5)[\w-]*\$"
                         r"|^!2[abxy]?!\d\d![./A-Za-z0-9]{53}$")),  # bcrypt written with ! for $ ('phpass:!2a!08!…')
+    # The whole value is a reference in a config file's own syntax (the secret is held elsewhere and the reader
+    # fills it in): ${VAR}, ${VAR:-dev}, ${env:X}, $(VAR), ${{ secrets.X }}, {{ vault_x }}, {{resolve:ssm:/p}},
+    # %{lookup('k')}, %(ENV_X)s, $__env{X}, %d/id, ENC[h], op://v/i/f, ENV['X'], os.environ['X'], getenv('X'),
+    # var.x, data.t.n.attr, vault("p", "k"), <%= ENV['X'] %> (README_infra-config.md, reference_syntax.json).
+    # Before "template", which would take the {{ }} forms.
+    ("reference", re.compile(
+        r"^(?:\$\{[A-Za-z_][\w.]*(?:(?::?[-=?+]|:)[^{}]*)?\}|\$\{[A-Za-z][\w-]*:[^{}\s][^{}]*\}|\$[A-Za-z_]\w*"
+        r"|\$\{\{ ?(?:secrets|vars|variables|parameters)(?:\.[\w-]+|\[['\"][\w-]+['\"]\]) ?\}\}|\$\{\{[A-Za-z_]\w*\}\}"
+        r"|\$\([A-Za-z_][\w.-]*\)|\$\(cat [\w./-]+\)|\$__(?:env|file)\{[^{}\s]+\}|%\((?:ENV_)?[A-Za-z_][\w.-]*\)s|%d/[\w.@-]+"
+        r"|%\{(?:lookup|alias|hiera)\((['\"])[\w:.-]+\1\)\}|\{\{resolve:(?:ssm|ssm-secure|secretsmanager):[^{}\s]+\}\}"
+        r"|\{\{-? ?(?:lookup\((['\"])[\w.]+\2, ?(['\"])[^'\"{}]+\3\)|[A-Za-z_]\w*) ?-?\}\}"
+        r"|ENC\[[^\[\]\s]+\]|op://[\w.-]+/[\w.-]+/(?:[\w.-]+/)?[\w.-]+"
+        r"|<%= (?:ENV(?:\[(['\"])\w+\4\]|\.fetch\('\w+'\))|Rails\.application\.credentials\.dig\(:\w+, :\w+\)) %>"
+        r"|ENV(?:\[(['\"])\w+\5\]|\.fetch\('\w+'(?:, '[\w-]*')?\))|(?:env|params)\.[A-Za-z_]\w*"
+        r"|var\.[A-Za-z_][\w-]*|data\.[a-z][\w-]*\.[A-Za-z_][\w-]*\.\w+"
+        r"|vault\(\"[^\"]+\", \"[^\"]+\"\)|aws_secretsmanager\(\"[^\"]+\", null\)"
+        r"|getenv\('\w+'\)|\$_(?:ENV|SERVER)\['\w+'\]|os\.(?:environ(?:\[(['\"])\w+\6\]|\.get\('\w+'\))|getenv\('\w+', '[\w-]*'\)))$")),
     ("redaction", re.compile(r"\*{3}|x{4}|X{4}|#{4}|redacted|_removed\b|\.\.\.|…|(?:^|[-_:])x{3}$", re.I)),
     ("template", re.compile(r"^<[^<>\n]+>$|^\[[A-Z][A-Z0-9_ -]*\]$"  # the whole value is a slot: <define>, [FUZZ]
                             r"|<[^<>\n]*(?:pass|token|key|secret|your|user|name|value|here|id)[^<>\n]*>|\{\{"

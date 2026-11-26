@@ -1,10 +1,15 @@
 """Grammar checks of the infra-config dataset: every file that carries embedded part 2 pairs (infra_config_generic.py)
 is read back in its own format, and every embedded value must be what that format's reader finds under its key.
 
-check(host, text, rows, block) raises GrammarError when the file does not parse or a value reads back differently.
+check(host, text, rows, block) raises GrammarError when the file does not parse or a value reads back differently,
+or a reference trap (a row with "reference") is not a reference where it stands (infra_config_reference.validate:
+the regex of a syntax its section allows, in an allowed quote and place, no foreign syntax of the host's pitfalls,
+label_rules kind reference). Expression values (var.x, ENV['X'], os.environ['X'], getenv('X'), env.X) read back as
+their source text.
   host   infra_config_generic.HOSTS key of the file: its format and how pairs sit in it (the "style")
   rows   the part 2 labels of the file: start, end and locator (where a reader finds the value)
-  block  (start, end) of the inserted text in the file
+  block  (start, end) of the inserted text in the file, or a list of ranges (the block, then the reference block a
+         writer put elsewhere in the file)
 
 Formats with a reader in this environment are parsed whole: YAML (PyYAML, duplicate keys rejected), JSON (duplicate
 keys rejected), TOML (tomllib), XML (ElementTree), INI (configparser), Java properties (java.util.Properties.load
@@ -31,6 +36,19 @@ import yaml
 
 class GrammarError(ValueError):
     pass
+
+
+class Expr(str):
+    """An expression read back as its source text (a reference trap: var.x, ENV['X'], os.environ['X'], ...)."""
+
+
+class Blocks(tuple):
+    """The block's (start, end); .all lists every inserted range (the block, then the reference block)."""
+
+    def __new__(cls, ranges):
+        obj = super().__new__(cls, ranges[0])
+        obj.all = [tuple(r) for r in ranges]
+        return obj
 
 
 def _same(parsed, text: str) -> bool:
@@ -109,7 +127,7 @@ def yaml_docs(text, block=None):
         loader.dispose()
     if block:
         for key, a, b in loader.duplicates:
-            if block[0] <= a < block[1] or block[0] <= b < block[1]:
+            if any(s <= a < e or s <= b < e for s, e in getattr(block, "all", [block])):
                 raise GrammarError(f"duplicate YAML key {key!r} at offsets {a} and {b}")
     return docs
 
@@ -276,11 +294,19 @@ def check_python(text, rows, block):
     except SyntaxError as e:
         raise GrammarError(f"Python: {e}")
     names = {}
+
+    def value(node):  # a literal, or an expression (os.environ['X']) as its source text
+        try:
+            return ast.literal_eval(node)
+        except ValueError:
+            return Expr(ast.get_source_segment(text, node))
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             v = node.value
             if isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "dict" and not v.args:
-                names[node.targets[0].id] = {k.arg: ast.literal_eval(k.value) for k in v.keywords}
+                names[node.targets[0].id] = {k.arg: value(k.value) for k in v.keywords}
+            elif isinstance(v, ast.Dict) and all(isinstance(k, ast.Constant) for k in v.keys):
+                names[node.targets[0].id] = {k.value: value(x) for k, x in zip(v.keys, v.values)}
             else:
                 try:
                     names[node.targets[0].id] = ast.literal_eval(v)
@@ -403,6 +429,9 @@ def _str(tok):
 
 def _literal(t: _Tokens, nested):
     kind, val = t.peek()
+    if kind == "expr":
+        t.take()
+        return Expr(val)
     if kind == "str":
         t.take()
         return val[1:-1]
@@ -415,9 +444,17 @@ def _literal(t: _Tokens, nested):
     return nested(t)
 
 
+# reference expressions the block grammars read as Expr (and HCL type keywords of a variable block)
+HCL_EXPR = (r'(?:var|local|data)\.[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*)*(?![\w.(-])'
+            r'|(?:vault|aws_secretsmanager)\("[^"]*", *(?:"[^"]*"|null)\)|(?:string|number|bool)(?![\w.-])')
+RUBY_EXPR = r"""ENV(?:\[(?:'[^']*'|"[^"]*")\]|\.fetch\((?:[^()'"]|'[^']*'|"[^"]*")*\))"""
+GROOVY_EXPR = r"(?:env|params)\.[A-Za-z_]\w*"
+PHP_EXPR = r"getenv\('[^']*'\)|\$_(?:ENV|SERVER)\['[^']*'\]"
+
+
 def parse_hcl_block(text):
-    spec = [("nl", r"\n"), ("ws", r"[ \t]+"), ("comment", r"#[^\n]*"), ("str", r'"(?:[^"\\$]|\\.)*"'),
-            ("num", r"-?\d+(?![\w.])"), ("word", r"[A-Za-z_][\w-]*"), ("op", r"[={},]")]
+    spec = [("nl", r"\n"), ("ws", r"[ \t]+"), ("comment", r"#[^\n]*"), ("str", r'"(?:[^"\\$]|\\.|\$\{[^{}"]*\})*"'),
+            ("num", r"-?\d+(?![\w.])"), ("expr", HCL_EXPR), ("word", r"[A-Za-z_][\w-]*"), ("op", r"[={},]")]
     t = _Tokens(text, spec, "HCL")
 
     def obj(t):
@@ -463,7 +500,7 @@ def parse_hcl_block(text):
 
 def parse_ruby_block(text):
     spec = [("ws", r"\s+"), ("comment", r"#[^\n]*"), ("str", r'"(?:[^"\\#]|\\.)*"|\'(?:[^\'\\]|\\.)*\''),
-            ("label", r"[a-z_]\w*:(?!:)"), ("sym", r":[a-z_]\w*"), ("num", r"-?\d+(?![\w.])"),
+            ("label", r"[a-z_]\w*:(?!:)"), ("sym", r":[a-z_]\w*"), ("num", r"-?\d+(?![\w.])"), ("expr", RUBY_EXPR),
             ("word", r"[A-Za-z_]\w*"), ("op", r"=>|\.freeze|[={},\[\]]")]
     t = _Tokens(text, spec, "Ruby")
 
@@ -501,8 +538,9 @@ def parse_ruby_block(text):
 
 
 def parse_groovy_block(text):
-    spec = [("ws", r"\s+"), ("comment", r"//[^\n]*"), ("str", r'"(?:[^"\\$]|\\.)*"|\'(?:[^\'\\]|\\.)*\''),
-            ("num", r"-?\d+(?![\w.])"), ("word", r"[A-Za-z_]\w*"), ("op", r"[=:,\[\]]")]
+    spec = [("ws", r"\s+"), ("comment", r"//[^\n]*"),
+            ("str", r'"(?:[^"\\$]|\\.|\$\{[^{}"]*\})*"|\'(?:[^\'\\]|\\.)*\''),
+            ("num", r"-?\d+(?![\w.])"), ("expr", GROOVY_EXPR), ("word", r"[A-Za-z_]\w*"), ("op", r"[=:,\[\]]")]
     t = _Tokens(text, spec, "Groovy")
 
     def mp(t):
@@ -531,7 +569,7 @@ def parse_groovy_block(text):
 
 def parse_php_block(text):
     spec = [("ws", r"\s+"), ("comment", r"//[^\n]*|#[^\n]*"), ("str", r'"(?:[^"\\$]|\\.)*"|\'(?:[^\'\\]|\\.)*\''),
-            ("var", r"\$[A-Za-z_]\w*"), ("num", r"-?\d+(?![\w.])"), ("word", r"[A-Za-z_]\w*"),
+            ("expr", PHP_EXPR), ("var", r"\$[A-Za-z_]\w*"), ("num", r"-?\d+(?![\w.])"), ("word", r"[A-Za-z_]\w*"),
             ("op", r"=>|[=,;\[\]()]")]
     t = _Tokens(text, spec, "PHP")
 
@@ -889,7 +927,9 @@ def check_ovpn(text, rows, block):
     _readback(rows, text, lambda loc: _get(env, loc, "ovpn setenv"))
 
 
-SHELL_EXPORT = re.compile(r'export ([A-Za-z_]\w*)=("([^"\\$`]*)"|\'([^\']*)\'|([\w./:+=-]+))')
+# a double-quoted or bare value may hold a parameter expansion ${X}, ${X:-d}, $X or $(cat /path) (a reference trap)
+_SH_EXP = r'\$\{[A-Za-z_]\w*(?::?[-=?+][^{}"`$\\]*)?\}|\$[A-Za-z_]\w*|\$\([^()"`$\\]*\)'
+SHELL_EXPORT = re.compile(rf'export ([A-Za-z_]\w*)=("((?:[^"\\$`]|{_SH_EXP})*)"|\'([^\']*)\'|((?:[\w./:+=-]|{_SH_EXP})+))')
 
 
 def check_shell(text, rows, block):
@@ -941,7 +981,17 @@ METHOD = {fmt: ("structural scan + block grammar" if fmt in ("hcl", "ruby", "gro
                 "bash -n + export grammar" if fmt == "shell" else "full parse") for fmt in CHECKS}
 
 
-def check(fmt: str, text: str, rows: list[dict], block: tuple[int, int]):
+def check(fmt: str, text: str, rows: list[dict], block):
+    """block: the inserted (start, end), or a list of ranges (the block, then the reference block). Rows with a
+    "reference" (a reference trap) are also validated where they are: infra_config_reference.validate."""
     if fmt not in CHECKS:
         raise GrammarError(f"no grammar check for {fmt}")
-    CHECKS[fmt](text, rows, block)
+    blocks = Blocks([block] if isinstance(block[0], int) else list(block))
+    CHECKS[fmt](text, rows, blocks)
+    import infra_config_reference as REF
+    for r in rows:
+        if r.get("reference"):
+            try:
+                REF.validate(text, r)
+            except REF.ReferenceError as err:
+                raise GrammarError(f"reference trap at {r['locator']}: {err}")
