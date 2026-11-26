@@ -67,6 +67,11 @@ class FragmentTests(unittest.TestCase):
         self.assertEqual(gold[0]["how"], "fragment_partial")
         self.assertEqual(gold[0]["rule"], "known_fragment")
 
+    def test_text_with_a_lone_surrogate(self):
+        text = f"bytes \ud800 then `{SECRET[:20]}...`"
+        gold, _ = label(text, [single(SECRET)])
+        self.assertEqual(shown(text, gold), [SECRET[:20]])
+
     def test_grep_pattern_of_8_is_not_gold(self):
         text = json.dumps({"command": f"grep -rn '{SECRET[:8]}' ."})
         self.assertEqual(label(text, [single(SECRET)])[0], [])

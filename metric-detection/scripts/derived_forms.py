@@ -528,7 +528,8 @@ BASE = np.uint64(1099511628211)
 
 
 def _grams(text: str) -> np.ndarray:
-    codes = np.frombuffer(text.encode("utf-32-le"), dtype=np.uint32).astype(np.uint64)
+    # surrogatepass: source files can hold lone surrogates; one code per character either way
+    codes = np.frombuffer(text.encode("utf-32-le", "surrogatepass"), dtype=np.uint32).astype(np.uint64)
     n = len(codes) - K + 1
     if n <= 0:
         return np.zeros(0, dtype=np.uint64)

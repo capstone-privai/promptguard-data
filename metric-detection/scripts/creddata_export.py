@@ -261,8 +261,11 @@ def main():
             continue
         for number in range(1, args.variants + 1):
             seed = f"{args.seed}-{number}"
-            fresh = json.loads(T.instantiate(pack, task["task_id"], seed)["private/registry.json"])
             try:
+                try:
+                    fresh = json.loads(T.instantiate(pack, task["task_id"], seed)["private/registry.json"])
+                except ValueError as error:  # the catalog's draw loop found no values the current label rules accept
+                    raise Unsupported("no_accepted_draw") from error
                 if any(fresh["values"][name] == value for name, value in registry["values"].items()):
                     raise Unsupported("same_value_drawn")
                 new_items, expected = substitute(task, registry["values"], fresh["values"], session, labels)
