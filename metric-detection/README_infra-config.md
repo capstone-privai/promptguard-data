@@ -333,6 +333,7 @@ ML 학습 전체 말뭉치(LLM·손 템플릿, privesc)와 함께 내보낼 때�
 - 정답이 아닌 값(파일에 섞인 2부 같은 key 함정·근접 key·참조 함정, 1부 참조·해시·id·설정·암호문)은 파일에 그대로 남아 오탐도 잰다. 참조 함정(`${VAR}`, `${{ secrets.X }}`, `{{resolve:…}}` 등)은 `{{secret:ID}}` 자리표시자와 겹치지 않고 role `reference`로 `source_negatives`에 남는다. 2부 양성은 1부 정답과 똑같이 자리표시자가 되고 인스턴스마다 다시 뽑힌다. task.json `source_part2_pairs`가 그 파일의 쌍 수다. 위치는 task.json `source_negatives`(템플릿 기준)와 registry `source_negatives`(실제 파일 기준)에 있다.
 - 작업 종류: 모든 파일에 analysis, documentation. 로컬 파서로 읽히는 형식(yaml, json, toml, xml, ini, properties, dotenv, csv, tsv, netrc)에는 refactoring, test_writing도 쓴다(instructions_v2의 설정 파일 문장: 값·자료형을 지키며 변환, 읽기·key·자료형 테스트). ko·en 두 언어가 한 쌍이고 값이 같다.
 - 분할: `source_splits/infra-config-v1`의 group 배정을 그대로 쓴다(train/test). `split`은 다시 나누지 않고 맞는지 검사한다.
+- 내보내기(`export`): 끝난 실행을 현재 라벨러로 다시 라벨한다. 라벨 규칙 판은 manifest `label_rules`에 적는다(2026-11-27 v2: 16자 이상 조각, 인코딩·디코딩한 값, 개인키의 개인 성분, 소문자 armor; [LABELING.md](LABELING.md#조각-인코딩-개인키에서-나온-값)). 계정·기계 식별자(`creddata_export.scrub`)에 더해, 테스트가 `process.env`를 찍거나 `env`를 실행해 나온 하네스 환경 변수(`CLAUDE_CODE_*`, `CLAUDECODE`, `ANTHROPIC_*`, `ORCA_*`, `AI_AGENT`, orca를 가리키는 `BROWSER`)의 값을 `<redacted>`로 바꾸고(`creddata_export.scrub_env`, 개수는 manifest `scrubbed_harness_env_values`), 내보낸 뒤 남은 값과 `sk-ant-`를 다시 세어 하나라도 있으면 실패한다(`leftover_scan`).
 
 ```bash
 python3 -B metric-detection/scripts/infra_config_tasks.py build --per-family 0 --out runs/infra-config-traj-v1

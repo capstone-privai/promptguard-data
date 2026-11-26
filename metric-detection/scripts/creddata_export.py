@@ -40,6 +40,31 @@ SCRUB = ((re.compile(r"[A-Za-z0-9._+-]*capstonedesign[A-Za-z0-9._+-]*@[A-Za-z0-9
 OUTSIDE = re.compile(r"(?i)creddata")
 
 
+# Values of the agent harness's own environment, printed when a test dumps process.env or a command runs env: the
+# messaging token, bridge session, socket and notes paths of the machine the runs were made on. The name stays, the
+# value becomes REDACTED. A reference (${ANTHROPIC_API_KEY:x}) or an escaped string in a tool input is not a dump.
+HARNESS_ENV = r"(?:CLAUDE_CODE_[A-Z0-9_]+|CLAUDECODE|ANTHROPIC_[A-Z0-9_]+|ORCA_[A-Z0-9_]+|AI_AGENT)"
+HARNESS_QUOTED = re.compile(rf"(?<![\w${{])(['\"]?)({HARNESS_ENV}|BROWSER)\1([ \t]*[:=][ \t]*)(['\"])((?:(?!\4)[^\\\n])*)\4")
+HARNESS_LINE = re.compile(rf"(?m)^((?:export |declare -x )?)({HARNESS_ENV})=([^\s'\"][^\n]*)$")
+REDACTED = "<redacted>"
+
+
+def scrub_env(text: str, counts: Counter) -> str:
+    """text with the values of harness environment variable dumps replaced by REDACTED; counts per variable name."""
+    def quoted(m):
+        if m[5] == REDACTED or (m[2] == "BROWSER" and "orca" not in m[5]):
+            return m[0]
+        counts[m[2]] += 1
+        return f"{m[1]}{m[2]}{m[1]}{m[3]}{m[4]}{REDACTED}{m[4]}"
+
+    def line(m):
+        if m[3] == REDACTED:
+            return m[0]
+        counts[m[2]] += 1
+        return f"{m[1]}{m[2]}={REDACTED}"
+    return HARNESS_LINE.sub(line, HARNESS_QUOTED.sub(quoted, text))
+
+
 def scrub(text: str, counts: Counter) -> str:
     for pattern, replacement in SCRUB:
         text, n = pattern.subn(replacement, text)

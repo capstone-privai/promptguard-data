@@ -24,6 +24,7 @@ import uuid
 
 import creddata_tasks as T
 import convert_trajectory as C
+import derived_forms as D
 import value_gen
 
 sys.path.insert(0, str(T.ROOT / "metric-task/scripts"))
@@ -176,7 +177,7 @@ def structured_spans(text: str, entries: list[dict]) -> list[dict]:
     return spans
 
 
-ARMOR = re.compile(r"-----(BEGIN|END) [A-Z0-9 ]+-----")
+ARMOR = re.compile(r"-----(BEGIN|END) [A-Za-z0-9][A-Za-z0-9 -]*?-----")  # also OpenVPN Static key V1, tls-crypt-v2
 GAP = 200  # characters allowed between two pieces of one key: line numbers, quotes, escapes, "$", indentation
 
 
@@ -238,11 +239,13 @@ def stream_spans(text: str, entries: list[dict]) -> list[dict]:
     return spans
 
 
-def label_whole_file_item(text: str, entries: list[dict], common: set[str], stats: Counter):
+def label_whole_file_item(text: str, entries: list[dict], common: set[str], stats: Counter,
+                          index: "D.Index | None" = None):
     """(gold, excluded, review) rows of one item of a whole-file task, in the item's own coordinates.
 
     A line-numbered tool output is labeled without its numbers and the spans are mapped back: a value that runs over
-    several lines is one span from its first to its last character, the line-number prefixes inside it included."""
+    several lines is one span from its first to its last character, the line-number prefixes inside it included.
+    Fragments, encoded forms and private-key parts (derived_forms) come last, where nothing else was found."""
     plain, offsets = strip_line_numbers(text)
     single = [e for e in entries if not e.get("structured")]
     found, excluded = C.find_candidates(plain, single, common, set())
@@ -259,7 +262,18 @@ def label_whole_file_item(text: str, entries: list[dict], common: set[str], stat
     if extra:
         review = [r for r in review if not C.overlaps(r["start"], r["end"], extra)]
         merged = sorted(merged + extra, key=lambda r: r["start"])
+    merged, review = add_derived(text, D.Index(entries, common) if index is None else index, merged, review, stats)
     return merged, excluded, review
+
+
+def add_derived(text: str, index: "D.Index", merged: list[dict], review: list[dict], stats: Counter):
+    """merged with the derived-form spans of text (fragments >= 16 characters, encoded and decoded forms, private
+    key parts) and review without the rows those spans now cover."""
+    derived = D.spans(text, index, merged, stats)
+    if not derived:
+        return merged, review
+    review = [r for r in review if not C.overlaps(r["start"], r["end"], derived)]
+    return sorted(merged + derived, key=lambda r: r["start"]), review
 
 
 def entries_for(task: dict, registry: dict) -> list[dict]:
@@ -299,14 +313,15 @@ def entries_for(task: dict, registry: dict) -> list[dict]:
 def label_items(task: dict, registry: dict, items: list[C.Item], session_id: str):
     entries = entries_for(task, registry)
     common = C.common_values(entries, [i.text for i in items])
+    index = D.Index(entries, common)
     gold, labels, item_rows, stats = [], [], [], Counter()
     for item_id, item in enumerate(items):
         item_rows.append({"item_id": item_id, "turn_id": item.turn_id, "channel": item.channel, "text": item.text})
         if task.get("source_scope") == "whole_file":
-            merged, excluded, review = label_whole_file_item(item.text, entries, common, stats)
+            merged, excluded, review = label_whole_file_item(item.text, entries, common, stats, index)
         else:
             found, excluded = C.find_candidates(item.text, entries, common, set())
-            merged = C.merge(found, stats)
+            merged, _ = add_derived(item.text, index, C.merge(found, stats), [], stats)
         for span_id, span in enumerate(merged):
             start, end = span["start"], span["end"]
             if not 0 <= start < end <= len(item.text):

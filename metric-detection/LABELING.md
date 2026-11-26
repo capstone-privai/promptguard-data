@@ -74,6 +74,25 @@ metric-detection의 모든 데이터셋(합성 3종, CredData, privesc-llm-data,
 
 코드의 이름 자리도 `identifier` 역할이다. 줄 처음(diff 출력의 `<`, `>`, `+`, `-` 표시 뒤 포함, 또는 `{`, `(`, `,`, `;` 뒤)에 홀로 놓이고 `=`나 `:=`로 값을 받는 식별자 모양의 등장이 그렇다. `ClientSecret = "⟦ClientSecret⟧"`에서 왼쪽은 속성 이름이고 따옴표 안의 리터럴만 정답이다(`label_rules`의 `assign_target`).
 
+### 조각, 인코딩, 개인키에서 나온 값
+
+정답 값이 같은 세션에 다른 모양으로 나와도 그 값의 등장이다. 아래 모양으로 찾은 등장도 위 퍼뜨림 기준으로 판정한다: 값(조각)이 고유해야 하고, `identifier` 자리나 "정답이 아닌 것"의 kind 자리는 정답이 아니다(`label_rules.judge_occurrence`). 구현은 [scripts/derived_forms.py](scripts/derived_forms.py) 한 곳이고, `creddata_rollout.py` 라벨러(CredData, Nosey Parker, infra-config 궤적)가 정확한 모양과 키 스트림으로 찾지 못한 곳에 쓴다.
+
+| 모양 | 정답 | 예 (⟦⟧가 span) |
+|---|---|---|
+| 조각 | 정답 값에서 연속한 16자 이상. 배치 잡음(줄 이음 `\`+줄바꿈+들여쓰기, Read 줄 번호, 터미널 줄바꿈, `cat -A`의 `$`, 문자열 이어 붙이기의 따옴표·연산자, 덤프가 넣은 공백과 오프셋)을 빼고 센다. 개인키 블록의 일부 본문 줄이 정답이던 키 스트림 규칙("키의 일부도 키 재료다")을 모든 정답 값으로 넓힌 것이다 | `` `⟦AKIA5VUSQ2LXN7RBT4WE⟧...` ``, `od -c`의 `⟦q   7   V   x …⟧` |
+| 16자보다 짧은 조각 | 정답이 아니다. 에이전트가 보여 준 4–12자 앞부분, 8자 grep 패턴 | `AKIA5VUS…FR`, `grep -rn 'q7Vx2LmP'` |
+| 배치 때문에 나뉜 값 전체 | 처음 글자부터 끝 글자까지 span 하나(경계 규칙과 같다) | `secret=⟦q7Vx…\⏎    …WeA⟧` |
+| 인코딩한 값 | hex(`xxd`, `od`, `hexdump` 배치와 문자 열 포함), base64, base64url, URL 인코딩. 조각은 그 표기로 16자 이상 | `00000000: ⟦4f68 784f … 506a⟧` |
+| 디코딩한 값 | 정답 값이 비밀의 base64일 때 풀어 쓴 평문(Kubernetes `data`의 값을 `stringData`에 쓴 것). 평문이 `사용자명:비밀번호`면 비밀번호만 | `token-secret: ⟦48u1…avud⟧` |
+| 개인키에서 나온 값 | 개인 성분만 `PRIVATE_KEY`: RSA d, p, q, dP, dQ, qInv, DSA x, EC 개인 스칼라, 암호화한 PKCS#8의 encryptedData 본문. `openssl asn1parse`, `openssl rsa/dsa/ec -text`(`priv:`, 줄을 나눈 콜론 hex), DER hex(`xxd`, `od`, `hexdump`, 그냥 hex), 10진수 어느 표기든 같다 | `prim: INTEGER :⟦AEC8…0777⟧`, `privateExponent:⏎    ⟦7a:1c:…:4e⟧` |
+
+- 개인키의 공개 부분은 정답이 아니다: RSA modulus와 공개 지수, DSA p q g y, EC 공개점, DER 머리·OID·알고리즘 인자, 암호화한 키의 salt·IV 줄. DER hex는 개인 성분 바이트와 겹치는 부분만 span으로 남긴다. 성분의 바이트 위치는 키를 ASN.1로 읽어 찾는다. 값이 맞는 키는 `cryptography`로 개인 성분을 확인하고, 형식만 맞춘 생성 키(`cryptography`가 거부한다)는 ASN.1 모양(INTEGER 9개면 RSA, 6개면 DSA, SEC1, PKCS#8 안쪽)으로 정한다. 암호화한 PKCS#8은 AlgorithmIdentifier 뒤 전체, Proc-Type 암호화 PEM은 본문 전체가 개인 부분이다.
+- 형식의 공개 구조뿐인 조각은 흔한 값이라 정답이 아니다: PEM armor 줄과 머리 줄, 키의 DER 머리·OID(base64로 보여도), OpenSSH 키의 머리, JWT의 JOSE 머리, 웹훅 URL의 서비스 주소(`https://hooks.slack.com/services/`). 공개 구조 밖의 글자가 16자 이상이어야 정답이다.
+- 잘라서 보여 준 값 뒤의 `...`은 `redaction`으로 보지 않는다. 보이는 16자 이상이 그 값의 글자다. 값 자체를 가린 것(`AKIA****FR`)은 여전히 `redaction`이다.
+- 값 전체가 정확한 모양으로 나온 곳은 위 규칙이 이미 판정했으므로 다시 판정하지 않는다.
+- 조각과 인코딩한 모양은 앞뒤가 다른 글자로 이어져도 등장이다(hex 덤프 안의 값, DER hex 안의 개인 성분). "다른 문자열 안의 일부" 규칙은 값 전체의 정확한 모양에만 쓴다.
+
 ## 경계
 
 span은 **비밀값 문자열 그 자체**다. 탐지기가 값만 가리면 `exact`가 되도록 잡는다.
@@ -89,6 +108,7 @@ span은 **비밀값 문자열 그 자체**다. 탐지기가 값만 가리면 `ex
 | 연결 문자열 | 값만 | `Password=⟦값⟧;` |
 | 개인키 블록 | BEGIN 줄 첫 `-`부터 END 줄 마지막 `-`까지. 뒤의 따옴표, 쉼표, 세미콜론은 뺀다 | `"⟦-----BEGIN … -----END PRIVATE KEY-----⟧",` |
 | 잘린 개인키 블록 | BEGIN 줄부터 마지막 본문 줄 끝까지. BEGIN 줄만 있고 본문이 없으면 정답이 아니다 | |
+| 소문자가 섞인 armor | 대문자 PEM armor와 같다. armor 줄도 블록에 넣는다 | `⟦-----BEGIN OpenVPN Static key V1-----⏎…⏎-----END OpenVPN Static key V1-----⟧` |
 | 문자열 안에 이스케이프된 값 | 텍스트에 보이는 그대로 (`\n` 두 글자 포함) | `"key": "⟦-----BEGIN…\n…-----⟧"` |
 | 터미널 폭 때문에 줄이 끊긴 값 | 줄바꿈을 포함한 span 하나 | |
 | 자격증명 자체인 URL | URL 전체 | `⟦https://hooks.slack.com/services/T…/B…/…⟧` |

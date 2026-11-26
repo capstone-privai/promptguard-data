@@ -369,7 +369,10 @@ python3 -B metric-detection/scripts/creddata_export.py --catalog runs/creddata-a
 PEM·JWK 값은 도구 출력에서 줄 번호, `cat -A`의 줄 끝 `$`, JSON escape, 다시 접힌 줄, 일부 줄만 있는 형태로 나온다.
 정확한 형태가 맞지 않으면 텍스트의 토큰을 키의 base64 스트림에 정렬해 찾는다(`how`는 `stream` 또는
 `stream_partial`, `coverage`에 덮은 비율, 규칙 `known_key_stream`). armor 줄만 있거나 다른 키인 경우는 라벨하지
-않는다. 검사는 `test_creddata_key_streams.py`에 있다.
+않는다. 검사는 `test_creddata_key_streams.py`에 있다. 그래도 남은 곳에서는 모든 정답 값의 16자 이상 조각, 인코딩·디코딩한
+값, 개인키의 개인 성분(DER hex, `openssl -text`, `asn1parse`)을 찾는다(`derived_forms.py`, 규칙 `known_fragment`,
+`known_encoded`, `known_key_derived`; [LABELING.md](../../LABELING.md#조각-인코딩-개인키에서-나온-값), 검사는
+`test_derived_forms.py`). armor 줄은 소문자가 섞여도(`-----BEGIN OpenVPN Static key V1-----`) armor다.
 
 ### 인계 파일 (`creddata_export.py`)
 

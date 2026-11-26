@@ -67,6 +67,11 @@ OUTSIDE = re.compile(r"(?i)infra[-_]config|\bic-p[12]-[sf]\d")
 REDRAWS = 16
 
 
+# The labeling rules an export was made with (LABELING.md). 2: fragments of >= 16 characters, encoded and decoded
+# forms, private parts of private keys (derived_forms.py), lowercase armor lines (OpenVPN static keys).
+LABEL_RULES = "2026-11-27 v2: fragments>=16, encoded/decoded forms, private-key derived parts, lowercase armor"
+
+
 class Ineligible(ValueError):
     pass
 
@@ -481,7 +486,7 @@ def export(instances: Path, split_dir: Path, version: str, splits: tuple[str, ..
     import creddata_rollout as R
     split_of = read_groups(split_dir)
     out = {split: {"sessions": [], "gold": [], "labels": []} for split in splits}
-    stats, scrubbed = Counter(), Counter()
+    stats, scrubbed, env_scrubbed = Counter(), Counter(), Counter()
     for instance in sorted(p for p in instances.iterdir() if (p / "run.json").is_file()):
         run = json.loads((instance / "run.json").read_text())
         task = json.loads((instance / "task.json").read_text())
@@ -501,7 +506,7 @@ def export(instances: Path, split_dir: Path, version: str, splits: tuple[str, ..
             continue
         raw_gold = len(R.label_items(task, registry, items, "x")[1])
         for item in items:
-            item.text = E.scrub(item.text, scrubbed)
+            item.text = E.scrub_env(E.scrub(item.text, scrubbed), env_scrubbed)
         session, gold, labels, _ = R.label_items(task, registry, items, "infra-config-traj-" + run["session_id"])
         if len(gold) != raw_gold:
             stats["runs_dropped/scrub_changed_labels"] += 1
@@ -523,6 +528,16 @@ def export(instances: Path, split_dir: Path, version: str, splits: tuple[str, ..
         for row in labels:
             if row["gold"]:
                 stats[f"{split}/gold/channel/{row['channel']}"] += 1
+    leftover = Counter()
+    for parts in out.values():
+        for session in parts["sessions"]:
+            for item in session["items"]:
+                leftover["harness_env_values"] += sum(m[5] != E.REDACTED and (m[2] != "BROWSER" or "orca" in m[5])
+                                                      for m in E.HARNESS_QUOTED.finditer(item["text"]))
+                leftover["harness_env_values"] += sum(m[3] != E.REDACTED for m in E.HARNESS_LINE.finditer(item["text"]))
+                leftover["anthropic_key_prefix"] += item["text"].count("sk-ant-")
+    if any(leftover.values()):
+        raise ValueError(f"harness values left in the export: {dict(leftover)}")
     files = {f"{kind}_{split}.jsonl": b"".join((json.dumps(r, ensure_ascii=False) + "\n").encode() for r in rows)
              for split, parts in out.items() for kind, rows in parts.items()}
     manifest = {"version": version, "instances": str(instances), "splits_exported": list(splits),
@@ -533,7 +548,11 @@ def export(instances: Path, split_dir: Path, version: str, splits: tuple[str, ..
                                    "source_examples": len({s["meta"]["source_session_id"] for s in parts["sessions"]}),
                                    "gold_types": dict(sorted(Counter(g["span"]["type"] for g in parts["gold"]).items()))}
                            for split, parts in out.items()},
+                "label_rules": LABEL_RULES,
                 "counts": dict(sorted(stats.items())), "scrubbed_replacements": dict(sorted(scrubbed.items())),
+                "scrubbed_harness_env_values": dict(sorted(env_scrubbed.items())),
+                "leftover_scan": {"harness_env_values": leftover["harness_env_values"],
+                                  "anthropic_key_prefix": leftover["anthropic_key_prefix"]},
                 "scope": "Known injected values only; the file's non-gold values (traps) are in the workspace but not "
                          "labeled here (task source_negatives). The split unit is the infra-config group (one spec "
                          "item, its part 2 pairs with it), from source_splits/infra-config-v1: keep a group "
