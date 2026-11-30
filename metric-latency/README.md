@@ -174,14 +174,35 @@ $PY metric-latency/scripts/matrix_latency.py report metric-latency/results/credd
 
 설정된 시스템 사본과 칸마다의 로그는 `runs/metric-latency/creddata-matrix-work/`(`--work`)에 있다.
 
+## 표 1: 구성 7개의 4 KB 지연 (matrix_latency.py table1)
+
+Notion "탐지 지연 시간" 표 1을 채우는 측정이다. 시스템 커밋 하나를 구성 7개로 잰다: 프로토타입(CredSweeper 단독), ML 끔(기본값), ML 끔 + 검증기, v10, v10 + 검증기, token-span mmbert + 검증기, token-span qwen (causal) + 검증기.
+
+```bash
+PY=runs/e2e-20261106/env/bin/python
+$PY metric-latency/scripts/matrix_latency.py table1 --system-repo ../promptguard-claude-demoV0 --system-ref main \
+    --token-bundles runs/creddata-traj-colab/bundles --longer-ml-timeout 60 --out metric-latency/results/table1-cpu-<날짜>
+$PY metric-latency/scripts/matrix_latency.py table1 --out metric-latency/results/table1-cpu-<날짜> --report   # 표만 다시 쓴다
+```
+
+- **구성은 환경 변수로만 고른다.** 커밋을 `git archive`로 풀어 `detector.json`을 그대로 두고, 구성마다 프로세스 하나에 `PG_DETECTOR_ENABLE=ml-span`, `PG_ML_CHECKPOINT`, `PG_ML_DEVICE`, `PG_DETECTOR_CANDIDATE_POLICY=verifier`, `PG_VERIFIER_BUNDLE`, `PG_VERIFIER_DEVICE`를 준다. 그 밖의 `PG_*`는 지운다. 시스템·모델 저장소에는 아무것도 쓰지 않는다.
+- **입력:** CredData-trajectory 평가 텍스트의 4,096바이트 창. 모든 구성이 같은 텍스트를 같은 순서로 받는다(`--seed`). 워밍업(기본 20회)은 같은 텍스트의 다른 창이다.
+- **호출 사이 간격:** 호출 앞마다 `--gap`초(기본 0.5)를 쉰다. Claude Code는 도구 호출 사이에 모델 응답을 기다리고, 연달아 부르면 gitleaks 미리 띄우기(`PG_GITLEAKS_PRESPAWN`)가 다음 프로세스를 준비할 틈이 없다.
+- **재는 것:** `detector.scan` 전체 시간(p50, p90, p95, p99, 최대). 그리고 ml-span 어댑터의 `scan_many`와 검증기의 `score`를 바깥에서 감싸 따로 잰 시간. 어댑터들은 스레드로 같이 돌아서 ML 시간이 gitleaks 대기에 가려지기 때문이다.
+- **실패:** 5,000ms(`PG_DETECTOR_TIMEOUT_MS` 기본값)를 넘은 호출 수와 탐지기가 실패를 돌려준 호출 수(`ADAPTER_FAILURE:*`)를 센다. 실패한 호출의 시간은 잰 그대로 들어간다.
+- **`--longer-ml-timeout 초`:** 모델이 timeout으로 실패한 구성을 `PG_ML_TIMEOUT_SECONDS`만 늘려 같은 실행에서 한 번 더 재고, 참고 행으로 따로 적는다.
+- **건너뛰기:** 번들이 없거나, sha256이 채점 때와 다르거나, 불러오지 못한 구성은 숫자 없이 이유만 적는다.
+- **장치:** `--device`(기본 `cpu`)가 ML과 검증기 둘 다의 장치다. GPU는 `--device cuda`로 따로 돌려 다른 폴더에 둔다.
+- 출력은 `--out`(기본 `metric-latency/results/table1-<장치>-<시각>/`)의 `summary.md`, `summary.csv`(git에 넣는다)와 `cells/`, `run.json`(넣지 않는다)이다. `summary.md`의 첫 표가 Notion 표 1이다. 텍스트와 찾은 값은 남기지 않는다.
+
 ## 파일
 
 | 파일 | 내용 |
 |---|---|
 | [scripts/m4.py](scripts/m4.py) | 실행기(`run`), 리포트(`report`), null 탐지기 |
 | [scripts/m4_workloads.py](scripts/m4_workloads.py) | 워크로드: 합성 텍스트, Guard 재생 규칙, 기록 재생 |
-| [scripts/matrix_latency.py](scripts/matrix_latency.py) | CredData-trajectory 행렬의 칸마다 4 KB 호출 지연(`setup`, `bundles`, `run`, `report`) |
-| [tests/test_matrix_latency.py](tests/test_matrix_latency.py) | 4 KB 입력, 백분위수, 칸 선택, 표 배치 |
+| [scripts/matrix_latency.py](scripts/matrix_latency.py) | CredData-trajectory 행렬의 칸마다 4 KB 호출 지연(`setup`, `bundles`, `run`, `report`), 표 1의 구성 7개(`table1`) |
+| [tests/test_matrix_latency.py](tests/test_matrix_latency.py) | 4 KB 입력, 백분위수, 칸 선택, 표 배치, 표 1의 환경 변수와 요약 |
 | [tests/test_m4.py](tests/test_m4.py) | 워크로드, Guard 캐시 규칙, 통계, null 탐지기로 처음부터 끝까지 |
 | [../metric-task/scripts/detector_capture.py](../metric-task/scripts/detector_capture.py) | metric-task 실행 중 Mod의 탐지기 호출을 기록하는 프록시 |
 | `results/<이름>/` | `summary.md`, `summary.csv` (git에 넣는다. 텍스트는 없다) |

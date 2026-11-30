@@ -60,3 +60,6 @@ frame.csv
 metric-latency/results/creddata-matrix-*/**
 !metric-latency/results/creddata-matrix-*/summary.csv
 !metric-latency/results/creddata-matrix-*/summary.md
+metric-latency/results/table1-*/**
+!metric-latency/results/table1-*/summary.csv
+!metric-latency/results/table1-*/summary.md

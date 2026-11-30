@@ -121,6 +121,7 @@ class PromptGuardAdapter:
             self._require(required_adapters)
             self.records_findings = self._record_collect()
             self.detector.scan(_WARMUP_TEXT, "warmup")  # keep rule loading out of the recorded latencies
+            self._warm_models()
             detector_info = self.detector.describe()
         else:
             self.worker = self.detector = None
@@ -139,6 +140,31 @@ class PromptGuardAdapter:
             self._detections = gzip.open(detections_out, "wt", encoding="utf-8")
             self._write_detection({"format": DETECTIONS_FORMAT, "detector": detector_info,
                                    "mod_sha256": _sha256(self.mod_path)})
+
+    def _warm_models(self) -> None:
+        """Run the detector's ML models (ml-* adapters, the back-end verifier) on inputs of several sizes before the
+        first scored item. A model's first calls are slow (CUDA start-up, compilation for a new input shape) and can
+        pass the adapter's own timeout, which the system reports as ADAPTER_FAILURE and the Mod blocks: that would
+        cost every shard process its first items, by how the evaluation is split and not by what the system does.
+        Nothing of the detector is changed; a detector without ML models is not touched."""
+        names = [str(getattr(adapter, "name", "")) for adapter in getattr(self.detector, "adapters", [])]
+        stage = getattr(self.detector, "verifier", None)
+        if not any(name.startswith("ml-") for name in names) and stage is None:
+            return
+        sizes = (8,) if "ml-qwen" in names else (8, 40, 90, 250)  # the generative model answers every line: keep it short
+        for repeat in sizes:
+            text = _WARMUP_TEXT * repeat
+            for _attempt in range(4):  # a cold call may time out while the model finishes in the background
+                result = self.detector.scan(text, "warmup")
+                if result.get("ok"):
+                    break
+            candidates = [dict(candidate) for candidate in result.get("candidates") or []]
+            executor = getattr(stage, "_executor", None)
+            if stage is not None and candidates and executor is not None:
+                try:  # on the stage's own thread, without its timeout: every candidate, so each batch size is seen
+                    executor.submit(stage.model.score, text, "warmup", candidates).result()
+                except Exception:  # noqa: BLE001 - a warm-up only; the scored scans report real failures
+                    pass
 
     @classmethod
     def replaying(cls, detections: str | Path, system_root: str | Path, **kwargs: Any) -> "PromptGuardAdapter":

@@ -1,0 +1,22 @@
+{
+  "assignment_unit": "Nosey Parker rule file (meta.group_id)",
+  "inputs": {
+    "gold": "dc254018ecf6ef9ec2342399f1c5fbc6081063c77a1886dcdf563622397fd479",
+    "sessions": "efe39a10019ea1d6091e810027870225ee6491edfeef9c75adc5511b8472416e"
+  },
+  "seed": "noseyparker-v1",
+  "splits": {
+    "test": {
+      "examples": 138,
+      "examples_with_gold": 76,
+      "rule_files": 21
+    },
+    "train": {
+      "examples": 435,
+      "examples_with_gold": 307,
+      "rule_files": 66
+    }
+  },
+  "test_share_target": 0.2,
+  "version": "noseyparker-v1"
+}

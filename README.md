@@ -6,7 +6,7 @@ PromptGuard의 평가 지표별 데이터셋을 관리한다. 지금은 **metric
 
 | 폴더 | 내용 | 상태 |
 |---|---|---|
-| [metric-detection/](metric-detection/) | 탐지·마스킹 평가 데이터, 정답 span, 생성·검증 도구, 채점기 | 평가 데이터 v3: CredData-trajectory test(정답 1,889 span). v0.1의 9종(합성 3 + 외부 소스 6)은 실제 트래픽 오탐과 이전 결과 재현에 쓴다 |
+| [metric-detection/](metric-detection/) | 탐지·마스킹 평가 데이터, 정답 span, 생성·검증 도구, 채점기 | 평가 데이터 v3: CredData-trajectory test(정답 1,893 span). v0.1의 9종(합성 3 + 외부 소스 6)은 실제 트래픽 오탐과 이전 결과 재현에 쓴다 |
 | [metric-task/](metric-task/) | 마스킹 조건별 과제 성공과 서버 누출 평가: 과제 26개, Claude Code 실행기, API 요청 기록 프록시, 결과 | Sonnet 5.5로 3회 반복한 결과 + 요청 기록을 켠 시험 실행(10개 × 3조건) |
 | [metric-latency/](metric-latency/) | 탐지기 호출 지연 평가기: 탐지기를 HTTP 블랙박스로 띄워 합성 입력, Final Guard 재생, Mod 호출 기록 재생으로 잰다 | 시스템 앙상블과 어댑터별 첫 측정 |
 | [dashboard/](dashboard/) | 평가 대시보드: 서버가 PromptGuard `main`을 따라가며 커밋마다 metric-detection, metric-latency를 돌리고, 사람이 돌린 metric-task 배치와 함께 웹으로 보여 준다 | `main`의 커밋 7개(탐지기 상태 3가지) 평가 |
@@ -23,7 +23,7 @@ PromptGuard의 평가 지표별 데이터셋을 관리한다. 지금은 **metric
 |---|---|---|---|---|---|
 | v0.1 | ~2026-11-16 | 9종: 합성 3(내장 코퍼스, 템플릿 예시, 에이전트 세션 v2) + 외부 소스 6(CredData, privesc-llm-data, Nemotron-PII, openhands-feedback, SWE-Gym, Nosey Parker) | exact recall, edit precision. 모든 커밋을 Mod의 Python 포트 하나로 채점 | (데이터셋별) | - |
 | v2 | 2026-11-17 ~ 11-19 | CredData-trajectory test: 세션 559, 채점 정답 2,034 span / 고유 값 682 | 다 가린 정답 기준 recall, 글자 기준 precision, F2. 커밋마다 그 커밋의 Native Mod(Node) | 0.892 / 0.569 / 0.801 | 0.816 |
-| **v3** | 2026-11-19 ~ | CredData-trajectory test: 세션은 v2와 같음, 채점 정답 1,889 span / 고유 값 663, 채점 제외 127 span / 19값 | v2 + 채점 제외 자리, 공백만 남은 정답은 다 가린 것으로 셈 | 0.906 / 0.550 / 0.802 | 0.844 |
+| **v3** | 2026-11-19 ~ | CredData-trajectory test: 세션은 v2와 같음, 채점 정답 1,893 span / 고유 값 664, 채점 제외 127 span / 19값 | v2 + 채점 제외 자리, 공백만 남은 정답은 다 가린 것으로 셈 | 0.904 / 0.550 / 0.801 | 0.843 |
 
 ### v0.1: 합성 파일럿과 외부 소스 9종
 
@@ -47,7 +47,8 @@ PromptGuard의 평가 지표별 데이터셋을 관리한다. 지금은 **metric
 
 - 채점 제외: 세션은 과제 목록을 고정했을 때 만든 것이라, 규칙이 바뀌어 정답이 아니게 된 슬롯에 심은 값이 세션 텍스트에 남아 있다. 정답 파일은 그 값의 모든 등장을 `"excluded": "slot_no_longer_gold"` 행으로 표시한다(채점 채널 127 span, 고유 값 19개, 6,142자). 채점기는 이 자리를 정답도 오탐도 아닌 것으로 본다. 가리지 않아도 놓친 것이 아니고, 가려도 그 글자를 precision의 가린 글자에 넣지 않는다.
 - 공백: 정답 span에서 가리지 않은 글자가 공백·줄바꿈뿐이면(줄마다 가린 PEM 본문) 다 가린 것으로 센다.
-- 데이터: 세션 파일은 v2와 같다. 정답은 2,441 span(채점 대상 1,889, 고유 값 663)에 채점 제외 150행이다. `gold_from_CredData-trajectory.jsonl` sha256 `a593cf70…e8083`이다. 이 정답 파일은 `"excluded"` 행을 읽는 v3 채점기가 있어야 한다.
+- 수동 검토 (2026-11-26): CredData가 라벨하지 않은 줄의 자격증명 자리 값 `session.secret: 12345`(sails 테스트, en·ko 세션 tool_output 4곳)를 정답에 더했다. 판정은 [reviews/CredData-trajectory.jsonl](metric-detection/reviews/CredData-trajectory.jsonl)이고 `creddata_eval_set.py`가 정답 파일에 넣는다. 전에는 채점 대상 1,889 span / 고유 값 663(sha256 `a593cf70…e8083`)이었고, 모든 칸은 저장된 detector 출력으로 다시 채점했다(F2는 칸마다 최대 0.0015 내려감).
+- 데이터: 세션 파일은 v2와 같다. 정답은 2,445 span(채점 대상 1,893, 고유 값 664)에 채점 제외 150행이다. `gold_from_CredData-trajectory.jsonl` sha256 `26816234…4b923`이다. 이 정답 파일은 `"excluded"` 행을 읽는 v3 채점기가 있어야 한다.
 - 결과: [summary.md](metric-detection/results/creddata-trajectory/summary.md). v2보다 recall은 행마다 약 1.5%p 오르고 precision은 약 2%p 내려간다. 순위는 같다.
 - 한계: 채점기의 Mod 드라이버(`mod_driver.mjs`)는 Mod에 환경 변수를 넘기지 않는다. 그래서 각 커밋의 기본 설정만 잴 수 있고, `PG_REMASK_SHORT` 같은 기본값이 아닌 Mod 설정은 따로 넘겨야 한다.
 

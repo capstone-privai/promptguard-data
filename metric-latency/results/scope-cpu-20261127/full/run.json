@@ -1,0 +1,81 @@
+{
+ "calls": 100,
+ "warmup": 10,
+ "gap": 0.5,
+ "seed": 0,
+ "device": "cpu",
+ "timeout_ms": 5000,
+ "ml_timeout": null,
+ "ml_scope": "full",
+ "workload": {
+  "kind": "creddata-trajectory",
+  "file": "sessions_from_CredData-trajectory.jsonl",
+  "eligible_items": 271,
+  "distinct_windows": 100,
+  "file_sha256": "2c856d91c0aa8cde7dde7964865db0697e2f319c8ac0f89539e447f91ac60e3c",
+  "file_sha256_matches_run_notes": true,
+  "count": 100,
+  "seed": 0,
+  "bytes_per_text": 4096,
+  "fingerprint": "28a604911d1bcb5c4cb6f37376a951dbc98793b8dcace3a779059181181e9f21"
+ },
+ "hardware": {
+  "os": "Linux-6.17.0-1018-oracle-aarch64-with-glibc2.39",
+  "machine": "aarch64",
+  "python": "3.12.3",
+  "logical_cpus": 4,
+  "physical_cores": 4,
+  "cpu_model": "Neoverse-N1",
+  "ram_gb": 23.4,
+  "gpu": null,
+  "torch": "2.14.1+cpu",
+  "transformers": "4.57.6",
+  "credsweeper": "1.19.0",
+  "peft": "0.21.2",
+  "torch_threads": 4,
+  "torch_cuda": null,
+  "gitleaks": "8.30.1"
+ },
+ "python_executable": "/home/ubuntu/develop/jungwoo/cau/26_2/capstone/promptguard-data/runs/e2e-20261106/env/bin/python",
+ "system": {
+  "repo": "/home/ubuntu/develop/jungwoo/cau/26_2/capstone/promptguard-claude-demoV0",
+  "ref": "origin/main",
+  "sha": "30ac1194900387f5f03803a7a5ae3e2d7cdcab3b",
+  "tree": "b270b0cea291ce523d5afaf121ba292448d653fe",
+  "date": "2026-11-26T23:50:23+09:00",
+  "subject": "Merge pull request #35 from capstone-privai/feat/ml-short-values",
+  "detector_json_sha256": "9e3f439df9aacae516454a360a2162a7898f0b7d25e9a26d16e33e32c947ef5a"
+ },
+ "system_note": null,
+ "model_repo": "/home/ubuntu/develop/jungwoo/cau/26_2/capstone/promptguard-model",
+ "model_repo_commit": "20151cf2a2b4c782c49a672ffecc6ef1f00ec49c",
+ "bundles": {
+  "verifier": {
+   "bundle": "verifier-creddata-mmbert-small",
+   "weights_sha256": "27361368e846ab20a0203309ef96ff85692afd190c03a6ffcbe3654c32298f76"
+  },
+  "mmbert-base-traj": {
+   "bundle": "span-creddata-mmbert-base",
+   "weights_sha256": "653b2a196208cce8080123a3b6845af27ed393e6f1c7e99c1ac91618ebd74ff2"
+  }
+ },
+ "started_at": "2026-11-27T01:19:40",
+ "argv": [
+  "table1",
+  "--system-repo",
+  "../promptguard-claude-demoV0",
+  "--system-ref",
+  "origin/main",
+  "--configs",
+  "mmbert-base-traj+verifier",
+  "--ml-scope",
+  "full",
+  "--calls",
+  "100",
+  "--warmup",
+  "10",
+  "--out",
+  "metric-latency/results/scope-cpu-20261127/full"
+ ],
+ "finished_at": "2026-11-27T01:37:10"
+}

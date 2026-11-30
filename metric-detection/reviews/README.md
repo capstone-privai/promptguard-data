@@ -6,6 +6,7 @@
 |---|---|---|---|---|
 | `openhands-feedback.jsonl` | [README_openhands-feedback.md](../README_openhands-feedback.md) | 475 | 23 | 규칙 342, 사람 133 |
 | `SWE-Gym.jsonl` | [README_SWE-Gym.md](../README_SWE-Gym.md) | 852 | 23 | 규칙 775, 사람 77 |
+| `CredData-trajectory.jsonl` | [README_CredData.md](../README_CredData.md) | 4 | 4 | 사람 4. CredData가 라벨하지 않은 줄의 자격증명 자리 값. `creddata_eval_set.py`가 정답에 더한다(행마다 한 곳) |
 
 ## 파일 형식
 

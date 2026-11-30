@@ -1,4 +1,4 @@
-"""matrix_latency: 4 KB inputs, percentiles, cell selection and the summary table. No detector is loaded.
+"""matrix_latency: 4 KB inputs, percentiles, cell selection, the summary table and table 1. No detector is loaded.
 
   python3 -m unittest discover -s metric-latency/tests
 """
@@ -116,6 +116,111 @@ class TableTests(unittest.TestCase):
         self.assertEqual(rows[1]["p99_ms"], 8.0)
         self.assertEqual(rows[1]["date"], "2026-11-01")
         self.assertEqual(set(rows[0]), set(ml.CSV_FIELDS))
+
+
+def measured(p, **extra):
+    record = {**ok(p), "over_timeout": 0, "fail_closed": 0, "errors": {}, "env": {}, "loadavg_start": [1.0, 1.0, 1.0],
+              "loadavg_end": [1.5, 1.0, 1.0]}
+    record["latency_ms"]["max"] = p + 3
+    return {**record, **extra}
+
+
+def stages(**parts):
+    spread = lambda p50, p90: {"p50": p50, "p90": p90, "p95": p90, "p99": p90, "mean": p50, "min": 0.0, "max": p90}
+    out = {name: {**spread(p50, p90), "model_ran": ran} for name, (p50, p90, ran) in parts.items()}
+    out["models"] = spread(sum(v[0] for v in parts.values()), sum(v[1] for v in parts.values()))
+    return out
+
+
+class Table1Tests(unittest.TestCase):
+    """The Notion latency table 1: configurations by environment variable, stage timing, the summary."""
+
+    def config(self, key):
+        return next(c for c in ml.TABLE1 if c["key"] == key)
+
+    def test_seven_configurations_in_table_order(self) -> None:
+        self.assertEqual([c["key"] for c in ml.TABLE1 if not c.get("extra")], [
+            "prototype", "base", "base+verifier", "v10", "v10+verifier", "mmbert-traj+verifier", "qwen-traj+verifier"])
+
+    def test_environment_only_selects_models(self) -> None:
+        self.assertEqual(ml.config_env(self.config("base"), None, "cpu", None), {})
+        self.assertEqual(ml.config_env(self.config("base"), None, "cpu", "60"), {})  # no model, nothing to time out
+        self.assertEqual(ml.config_env(self.config("base+verifier"), None, "cpu", None), {
+            "PG_DETECTOR_CANDIDATE_POLICY": "verifier", "PG_VERIFIER_BUNDLE": ml.VERIFIER_BUNDLE, "PG_VERIFIER_DEVICE": "cpu"})
+        self.assertEqual(ml.config_env(self.config("v10"), "models/span-detector-v10", "cuda", "60"), {
+            "PG_DETECTOR_ENABLE": "ml-span", "PG_ML_CHECKPOINT": "models/span-detector-v10", "PG_ML_DEVICE": "cuda",
+            "PG_ML_TIMEOUT_SECONDS": "60"})
+        self.assertEqual(ml.config_env(self.config("mmbert-base-traj+verifier"), "models/span-creddata-mmbert-base", "cpu",
+                                       None, "full")["PG_ML_SCOPE"], "full")
+        self.assertNotIn("PG_ML_SCOPE", ml.config_env(self.config("base+verifier"), None, "cpu", None, "full"))
+        both = ml.config_env(self.config("qwen-traj+verifier"), "/bundles/token-span-creddata-qwen", "cpu", None)
+        self.assertEqual(both["PG_ML_CHECKPOINT"], "/bundles/token-span-creddata-qwen")
+        self.assertEqual(both["PG_DETECTOR_CANDIDATE_POLICY"], "verifier")
+        self.assertIn("PG_ML_CHECKPOINT=…/token-span-creddata-qwen", ml.short_env(both))
+
+    def test_stage_clock_wraps_from_outside(self) -> None:
+        class Adapter:
+            def scan_many(self, texts):
+                return [len(t) for t in texts]
+
+        adapter, clock = Adapter(), ml.StageClock()
+        clock.wrap(adapter, "scan_many")
+        self.assertEqual(adapter.scan_many(["ab", "c"]), [2, 1])
+        self.assertEqual(adapter.scan_many([]), [])
+        ms, calls = clock.take()
+        self.assertEqual(calls, 2)
+        self.assertGreaterEqual(ms, 0.0)
+        self.assertEqual(clock.take(), (0.0, 0))  # read once per detector call
+
+    def test_bundle_problem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "verifier-x"
+            self.assertEqual(ml.bundle_problem(folder, None, "bundle.json", {})[0], "번들 없음: verifier-x")
+            folder.mkdir()
+            (folder / "bundle.json").write_text("{}")
+            (folder / "model.safetensors").write_bytes(b"pointer")  # a Git LFS pointer is not weights
+            self.assertEqual(ml.bundle_problem(folder, None, "bundle.json", {})[0], "번들 없음: verifier-x")
+            (folder / "model.safetensors").write_bytes(b"w" * 2048)
+            problem, identity = ml.bundle_problem(folder, None, "bundle.json", {})
+            self.assertIsNone(problem)
+            self.assertIn("채점 때와 다름", ml.bundle_problem(folder, "0" * 64, "bundle.json", {})[0])
+            self.assertIsNone(ml.bundle_problem(folder, identity["weights_sha256"], "bundle.json", {})[0])
+
+    def test_summary(self) -> None:
+        timeout = {"ADAPTER_FAILURE:ml-span": 4}
+        records = {
+            "prototype": measured(2.0),
+            "base": measured(80.0),
+            "base+verifier": {"status": "skipped", "reason": "번들 없음: verifier-creddata-mmbert-small"},
+            "v10": measured(400.0, stage_ms=stages(ml=(300.0, 900.0, 6))),
+            "qwen-traj+verifier": measured(700.0, failed_calls=4, fail_closed=5, over_timeout=1, errors=timeout,
+                                           stage_ms=stages(ml=(1.0, 4000.0, 6), verifier=(0.0, 500.0, 3))),
+            "qwen-traj+verifier@ml-timeout-60": measured(900.0, over_timeout=3, fail_closed=3,
+                                                          stage_ms=stages(ml=(1.0, 9000.0, 6), verifier=(0.0, 500.0, 3))),
+        }
+        meta = {"device": "cpu", "calls": 10, "warmup": 2, "gap": 0.5}
+        md = ml.table1_md(records, meta).splitlines()
+        self.assertEqual(md[2], "| 구성 | F2(v3) | 4KB p50 | 4KB p90 | ML·검증기만 p90 |")  # the first table of the file
+        self.assertEqual(md[4:11], [
+            "| 프로토타입 (CredSweeper 단독) | 0.843 | 2.00 | 3.00 | - |",
+            "| ML 끔 (기본값) | 0.859 | 80.0 | 81.0 | - |",
+            "| ML 끔 + 검증기 (mmBERT-small) | 0.914 | 건너뜀: 번들 없음: verifier-creddata-mmbert-small | - | - |",
+            "| v10 | 0.839 | 400.0 | 401.0 | 900.0 |",
+            "| v10 + 검증기 | 0.892 | 재지 않음 | - | - |",
+            "| token-span mmbert + 검증기 | 0.918 | 재지 않음 | - | - |",
+            "| token-span qwen (causal) + 검증기 † | 0.920 | 700.0 | 701.0 | 4500.0 |"])
+        text = "\n".join(md)
+        self.assertIn("token-span qwen (causal) + 검증기 10회 중 4회", text)
+        self.assertIn("| token-span qwen (causal) + 검증기 (`PG_ML_TIMEOUT_SECONDS=60`) | 0.920 | 900.0 | 901.0 | 9500.0 |", text)
+        self.assertIn("| token-span qwen (causal) + 검증기 | 10 | 700.0 | 701.0 | 702.0 | 703.0 | 703.0 | 1 | 4 | 5 |", text)
+        self.assertIn("ADAPTER_FAILURE:ml-span 4", text)
+        self.assertNotIn("0.00 | 0.00", md[6])  # a skipped configuration has no numbers
+        rows = ml.table1_csv_rows(records, meta)
+        self.assertEqual([r["config"] for r in rows], [c["key"] for c in ml.TABLE1 if not c.get("extra")] + ["qwen-traj+verifier@ml-timeout-60"])
+        self.assertEqual(set(rows[0]), set(ml.TABLE1_CSV))
+        skipped = rows[2]
+        self.assertEqual((skipped["status"], skipped["p50_ms"], skipped["calls"]), ("skipped", None, None))
+        self.assertEqual((rows[6]["errors"], rows[6]["ml_p90_ms"], rows[6]["models_p90_ms"]), ("ADAPTER_FAILURE:ml-span=4", 4000.0, 4500.0))
 
 
 class MatrixImportTests(unittest.TestCase):

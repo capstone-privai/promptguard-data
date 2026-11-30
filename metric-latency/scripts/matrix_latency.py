@@ -11,6 +11,11 @@ alone, once per text. The prototype row is the scorer's CredSweeper adapter with
   python metric-latency/scripts/matrix_latency.py run [--out DIR] [--cells 668c2c1/v10 prototype] [--calls 1000]
                                                        [--device cpu|cuda|mps|auto] [--token-bundles DIR] [--dry-run]
   python metric-latency/scripts/matrix_latency.py report OUT_DIR
+  python metric-latency/scripts/matrix_latency.py table1 --system-repo DIR [--system-ref REF] --token-bundles DIR
+                                                          [--calls 200] [--gap 0.5] [--device cpu] [--out DIR]
+
+`table1` measures one checkout in the seven configurations of the Notion page "탐지 지연 시간" table 1 (see TABLE1).
+The configurations are chosen with PG_* environment variables only; detector.json stays as the commit ships it.
 
 Output (default metric-latency/results/creddata-matrix-<timestamp>/): cells/<cell>.json per cell (every timing,
 no text), run.json (settings, hardware), summary.md and summary.csv. Only the two summaries go into git.
@@ -28,6 +33,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -62,6 +68,7 @@ WEIGHTS_SHA256 = {
     "pilot-bv10-seed112": "e3e4b9f8bf10c78e5c273d4f04a5965e51f830c0329fa906b5e8e4cd0890d681",
     "mmbert-traj": "75373e30b8cba90a76a7b219147e04d625488e3e40b3e2f42c053d4cd67f80e9",
     "qwen-traj": "e2400a76d5d01cfb26b63e83bc75d3350af5b1beeb6a2c490472067786a91e84",
+    "mmbert-base-traj": "653b2a196208cce8080123a3b6845af27ed393e6f1c7e99c1ac91618ebd74ff2",  # LFS oid at 20151cf
 }
 TOKEN_BUNDLES = ("mmbert-traj", "qwen-traj")
 # The Drive training output the two bundles are built from (runs/creddata-traj-colab/build_bundles.py on Colab):
@@ -636,6 +643,543 @@ def cmd_report(args):
     write_report(cm, Path(args.out_dir))
 
 
+# ---- table 1: one checkout, seven configurations chosen by environment variables ----------------------------
+
+BRIDGE_TIMEOUT_MS = 5000  # PG_DETECTOR_TIMEOUT_MS default (src/detector/mcp-bridge.cjs): past it the Mod fails closed
+VERIFIER_BUNDLE = "models/verifier-creddata-mmbert-small"  # in the model repository
+VERIFIER_SHA256 = "27361368e846ab20a0203309ef96ff85692afd190c03a6ffcbe3654c32298f76"  # as scored (390a004 cells)
+SHIPPED_POLICY = "union"
+# Row label and F2 as on the Notion page (F2: Mosaic-Credential "참고: F2", v3, row 390a004; the prototype from its
+# "1차 프로토타입" row). span: the matrix model given to ml-span with PG_ML_CHECKPOINT, None for ML off.
+TABLE1 = [
+    {"key": PROTOTYPE, "label": "프로토타입 (CredSweeper 단독)", "f2": "0.843", "span": None, "verifier": False},
+    {"key": "base", "label": "ML 끔 (기본값)", "f2": "0.859", "span": None, "verifier": False},
+    {"key": "base+verifier", "label": "ML 끔 + 검증기 (mmBERT-small)", "f2": "0.914", "span": None, "verifier": True},
+    {"key": "v10", "label": "v10", "f2": "0.839", "span": "v10", "verifier": False},
+    {"key": "v10+verifier", "label": "v10 + 검증기", "f2": "0.892", "span": "v10", "verifier": True},
+    {"key": "mmbert-traj+verifier", "label": "token-span mmbert + 검증기", "f2": "0.918", "span": "mmbert-traj",
+     "verifier": True},
+    {"key": "qwen-traj+verifier", "label": "token-span qwen (causal) + 검증기", "f2": "0.920", "span": "qwen-traj",
+     "verifier": True},
+    # Not a row of the Notion table: measured only when named in --configs, and shown only when measured.
+    {"key": "mmbert-base-traj+verifier", "label": "token-span mmbert-base + 검증기", "f2": "-", "span": "mmbert-base-traj",
+     "verifier": True, "extra": True},
+]
+F2_SOURCE = ("Notion Mosaic-Credential 탐지 성능 표 \"참고: F2\"(v3)의 390a004 행. 프로토타입은 같은 표의 \"1차 프로토타입\" 행. "
+             "\"v10 + 검증기\"는 그 표에 열이 없어 Notion \"탐지 지연 시간 (11-24)\" 표 1에 적힌 값"
+             "(metric-detection/results/creddata-trajectory/summary.md의 390a004 행과 같다)")
+
+
+def config_env(config: dict, checkpoint: str | None, device: str, ml_timeout: str | None,
+               ml_scope: str | None = None) -> dict:
+    """The PG_* variables that make the shipped checkout this configuration (what `promptguard run --enable ml-span
+    --policy verifier` and the on-premise profile set). Nothing for the default configuration."""
+    env = {}
+    if config["span"]:
+        env.update(PG_DETECTOR_ENABLE="ml-span", PG_ML_CHECKPOINT=checkpoint, PG_ML_DEVICE=device)
+        if ml_scope:
+            env["PG_ML_SCOPE"] = ml_scope  # cue (detector.json default) or full: how much of the text ml-span reads
+    if config["verifier"]:
+        env.update(PG_DETECTOR_CANDIDATE_POLICY="verifier", PG_VERIFIER_BUNDLE=VERIFIER_BUNDLE, PG_VERIFIER_DEVICE=device)
+    if ml_timeout and env:
+        env["PG_ML_TIMEOUT_SECONDS"] = ml_timeout
+    return env
+
+
+class StageClock:
+    """Times a bound method from outside the system's code: the instance attribute is replaced by a wrapper that
+    adds each call's wall time to a total, which the measuring loop reads and resets around one detector call."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.ms, self.calls = 0.0, 0
+
+    def wrap(self, owner, name: str):
+        inner = getattr(owner, name)
+
+        def timed(*args, **kwargs):
+            begin = time.perf_counter_ns()
+            try:
+                return inner(*args, **kwargs)
+            finally:
+                with self.lock:
+                    self.ms += (time.perf_counter_ns() - begin) / 1e6
+                    self.calls += 1
+
+        setattr(owner, name, timed)
+
+    def take(self) -> tuple[float, int]:
+        with self.lock:
+            ms, calls, self.ms, self.calls = self.ms, self.calls, 0.0, 0
+        return ms, calls
+
+
+def measure_config(spec: dict) -> dict:
+    """One table-1 configuration, in its own process with the configuration's PG_* variables: load, warm up, then
+    one detector.scan per text with `gap` seconds of rest before each. Besides the whole call, the ml-span adapter's
+    scan_many and the verifier's score are timed on their own (StageClock): the adapters run in parallel threads,
+    so the model's time is otherwise hidden behind gitleaks."""
+    texts, workload = build_workload(spec["workload"], spec["calls"], spec["seed"])
+    if workload["fingerprint"] != spec["fingerprint"]:
+        raise RuntimeError("the workload differs from the parent's")
+    # Other windows of the same evaluation texts: the synthetic warm-up texts give the verifier nothing to judge, and
+    # its first verdict would be timed cold.
+    warmup = eval_windows(EVAL_SET, spec["warmup"], f"{spec['seed']}:warmup")[0]
+    started = time.perf_counter()
+    out = {"env": spec["env"], "loadavg_start": list(os.getloadavg())}
+    clocks = {}  # stage -> StageClock; *_model counts the calls in which the model itself ran
+    if spec["kind"] == PROTOTYPE:
+        import credsweeper
+        if credsweeper.__version__ != CREDSWEEPER_VERSION:
+            raise RuntimeError(f"credsweeper {credsweeper.__version__} is installed, not {CREDSWEEPER_VERSION}")
+        from evaluation.adapters.credsweeper_adapter import CredSweeperAdapter
+        adapter = CredSweeperAdapter(ml=False)  # its constructor scans a warmup text, as in the scorer
+        out["detector"] = adapter.describe()
+
+        def call(text, _source):
+            return {"ok": True, "findings": adapter.detect(text)}
+    else:
+        if os.environ.get("PG_DETECTOR_MODE", "normal") != "normal":
+            raise RuntimeError("unset PG_DETECTOR_MODE; the worker would inject faults")
+        if {k: v for k, v in os.environ.items() if k.startswith("PG_")} != spec["env"]:
+            raise RuntimeError("the process has other PG_* variables than the configuration's")
+        from evaluation.adapters.system_root import load_worker
+        try:
+            detector = load_worker(spec["root"]).load_detector()
+        except Exception as error:  # noqa: BLE001
+            if type(error).__name__ != "AdapterUnavailable":
+                raise
+            return {**out, "status": "skipped", "reason": f"불러오지 못함: {error}"[:300]}
+        info = detector.describe()
+        running = [a["name"] for a in info["adapters"]]
+        runtime = info.get("runtime_settings") or {}
+        expected = spec["expected"]
+        if [name for name in running if name.startswith("ml-")] != expected["ml"]:
+            raise RuntimeError(f"ML adapters running: {running}, expected {expected['ml']}; skipped: {info.get('skipped')}")
+        if "gitleaks" not in running:
+            raise RuntimeError(f"gitleaks is not running: {info.get('skipped')}")
+        if info.get("candidate_policy") != expected["policy"] or (info.get("verifier") is not None) != expected["verifier"]:
+            raise RuntimeError(f"candidate policy {info.get('candidate_policy')}, verifier {info.get('verifier')}")
+        for name in expected["ml"]:
+            settings = (runtime.get("adapters") or {}).get(name) or {}
+            if settings.get("device") != spec["device"] or settings.get("checkpoint") != expected["checkpoint"]:
+                raise RuntimeError(f"{name} runs with {settings}, expected {expected['checkpoint']} on {spec['device']}")
+        if expected["verifier"]:
+            settings = runtime.get("verifier") or {}
+            if settings.get("device") != spec["device"] or settings.get("bundle") != Path(VERIFIER_BUNDLE).name:
+                raise RuntimeError(f"the verifier runs with {settings}")
+        out["detector"] = {"adapters": running, "skipped": info.get("skipped"),
+                           "versions": {a["name"]: a.get("version") for a in info["adapters"]},
+                           "candidate_policy": info.get("candidate_policy"), "consensus": info.get("consensus"),
+                           "verifier": info.get("verifier"), "runtime_settings": runtime,
+                           "filter_settings": info.get("filter_settings")}
+        for adapter in detector.adapters:
+            if adapter.name in expected["ml"]:
+                if expected.get("scope") and getattr(adapter, "scope", None) != expected["scope"]:
+                    raise RuntimeError(f"{adapter.name} reads scope {getattr(adapter, 'scope', None)}, expected {expected['scope']}")
+                out["ml_scope"] = getattr(adapter, "scope", None)
+                clocks["ml"], clocks["ml_model"] = StageClock(), StageClock()
+                clocks["ml"].wrap(adapter, "scan_many")  # what the ensemble calls, in the adapter's thread
+                clocks["ml_model"].wrap(adapter, "_call")  # entered only when the model reads something
+        if detector.verifier is not None:
+            clocks["verifier"], clocks["verifier_model"] = StageClock(), StageClock()
+            clocks["verifier"].wrap(detector.verifier, "score")  # the verdict on a text's ambiguous candidates
+            clocks["verifier_model"].wrap(detector.verifier, "_call")
+        detector.scan(_WARMUP_TEXT, "warmup")  # as the scorer's adapter does
+        call = detector.scan
+    gap = spec["gap"]
+    for text, source in warmup:
+        time.sleep(gap)
+        call(text, source)
+    # how many times each model ran before timing started (the fixed warm-up text and the warm-up calls)
+    out["warmup_model_calls"] = {name[:-6]: stage.take()[1] for name, stage in clocks.items() if name.endswith("_model")}
+    for stage in clocks.values():
+        stage.take()
+    try:
+        import torch
+        out["torch_threads"] = torch.get_num_threads()
+    except ImportError:
+        pass
+    out["load_seconds"] = round(time.perf_counter() - started, 3)
+    timings, findings, errors = [], [], {}
+    stages = {name: [] for name in ("ml", "verifier") if name in clocks}
+    ran = {name: 0 for name in stages}
+    failed = over = closed = 0
+    clock = time.perf_counter_ns
+    for text, source in texts:
+        time.sleep(gap)  # Claude Code waits for the model between tool calls; the waiting gitleaks needs this time
+        error = None
+        begin = clock()
+        try:
+            result = call(text, source)
+        except Exception as exc:  # noqa: BLE001 - the worker answers any exception with HTTP 500: a failed call
+            result, error = None, type(exc).__name__
+        elapsed = (clock() - begin) / 1e6
+        timings.append(elapsed)
+        for name in stages:
+            stages[name].append(clocks[name].take()[0])
+            ran[name] += 1 if clocks[name + "_model"].take()[1] else 0
+        if error is None:
+            ok = isinstance(result, dict) and result.get("ok") is True and not result.get("errors")
+            if not ok:
+                error = ";".join(str(e)[:60] for e in (result or {}).get("errors") or []) or "not ok"
+        if error:
+            failed += 1
+            errors[error] = errors.get(error, 0) + 1
+        over += elapsed > spec["timeout_ms"]
+        closed += bool(error) or elapsed > spec["timeout_ms"]
+        findings.append(len((result or {}).get("findings") or []))
+
+    def spread(values):
+        return {**percentiles(values), "mean": sum(values) / len(values), "min": min(values), "max": max(values)}
+
+    out.update(status="ok", calls=len(timings), failed_calls=failed, over_timeout=over, fail_closed=closed,
+               errors=errors, latency_ms=spread(timings), timings_ms=[round(t, 4) for t in timings],
+               findings_per_call={"mean": sum(findings) / len(findings), "max": max(findings)},
+               loadavg_end=list(os.getloadavg()))
+    if stages:
+        both = [sum(parts) for parts in zip(*stages.values())]
+        out["stage_ms"] = {name: {**spread(values), "model_ran": ran[name]} for name, values in stages.items()}
+        out["stage_ms"]["models"] = spread(both)
+        out["stage_timings_ms"] = {name: [round(t, 4) for t in values] for name, values in stages.items()}
+    return out
+
+
+def cmd_config(args):
+    spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+    Path(args.result).write_text(json.dumps(measure_config(spec)), encoding="utf-8")
+
+
+def bundle_problem(folder: Path, expected: str | None, marker: str, cache: dict) -> tuple[str | None, dict]:
+    """Why a model bundle cannot be measured (None if it can), and its identity."""
+    weights = folder / "model.safetensors"
+    if not weights.is_file() or weights.stat().st_size < 1024 or not (folder / marker).is_file():
+        return f"번들 없음: {folder.name}", {"bundle": folder.name}
+    if str(weights) not in cache:
+        cache[str(weights)] = sha256_file(weights)
+    identity = {"bundle": folder.name, "weights_sha256": cache[str(weights)]}
+    if expected and identity["weights_sha256"] != expected:
+        return f"번들이 채점 때와 다름: {folder.name} sha256 {identity['weights_sha256'][:12]}, 기대 {expected[:12]}", identity
+    return None, identity
+
+
+def system_copy(repo: Path, ref: str, model_repo: Path, work: Path) -> tuple[Path, dict]:
+    """The commit unpacked as it is (git archive) under `work`, with the model repository linked next to it: the
+    shipped detector.json names it as ../../../promptguard-model, and the file is not edited."""
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    sha, when, subject = git("log", "-1", "--format=%H %cI %s", ref).split(" ", 2)
+    home = work / "systems" / sha[:7]
+    root = home / "promptguard-claude-demoV0"
+    if not (root / "src/detector/detector.json").is_file():
+        root.mkdir(parents=True, exist_ok=True)
+        archive = subprocess.run(["git", "-C", str(repo), "archive", sha], check=True, capture_output=True).stdout
+        import io
+        import tarfile
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(root, filter="data")
+    shipped = subprocess.run(["git", "-C", str(repo), "show", f"{sha}:src/detector/detector.json"], check=True,
+                             capture_output=True).stdout
+    if (root / "src/detector/detector.json").read_bytes() != shipped:
+        raise SystemExit(f"{root}/src/detector/detector.json is not the commit's; delete {home}")
+    link = home / "promptguard-model"
+    if link.is_symlink() and link.resolve() != model_repo.resolve():
+        link.unlink()
+    if not link.exists():
+        link.symlink_to(model_repo.resolve(), target_is_directory=True)
+    return root, {"repo": str(repo), "ref": ref, "sha": sha, "tree": git("rev-parse", f"{sha}^{{tree}}"),
+                  "date": when, "subject": subject, "detector_json_sha256": hashlib.sha256(shipped).hexdigest()}
+
+
+def short_env(env: dict) -> str:
+    """The configuration's variables on one line, absolute paths cut to their folder name."""
+    return " ".join(f"{k}={'…/' + Path(v).name if os.path.isabs(v) else v}" for k, v in env.items()) or "(없음)"
+
+
+EXTRA = "@ml-timeout-"  # key suffix of a configuration measured once more with a longer PG_ML_TIMEOUT_SECONDS
+
+
+def extra_rows(records: dict[str, dict]) -> list[dict]:
+    """The re-measured configurations among the records, as rows in TABLE1's shape and order."""
+    rows = []
+    for config in TABLE1:
+        for key in sorted(k for k in records if k.startswith(config["key"] + EXTRA)):
+            rows.append({**config, "key": key, "label": f"{config['label']} (`PG_ML_TIMEOUT_SECONDS={key.split(EXTRA)[1]}`)"})
+    return rows
+
+
+def model_failures(record: dict) -> int:
+    """Calls of an `ok` record in which the ml-span adapter or the verifier failed (a timeout is such a failure)."""
+    return sum(n for code, n in (record.get("errors") or {}).items()
+               if "ADAPTER_FAILURE:ml-" in code or "ADAPTER_FAILURE:verifier" in code)
+
+
+def shown(records: dict[str, dict]) -> list[dict]:
+    """TABLE1 without the optional configurations that were not measured."""
+    return [c for c in TABLE1 if not c.get("extra") or c["key"] in records]
+
+
+def table1_md(records: dict[str, dict], meta: dict) -> str:
+    extras = extra_rows(records)
+    every = shown(records) + extras
+
+    def row(config):
+        return records.get(config["key"]) or {"status": "not run", "reason": "재지 않음"}
+
+    def note(record):
+        return f"건너뜀: {record.get('reason')}" if record["status"] == "skipped" else (
+            f"실패: {record.get('reason')}" if record["status"] == "failed" else "재지 않음")
+
+    hw, work, system = meta.get("hardware", {}), meta.get("workload", {}), meta.get("system", {})
+    device = str(meta.get("device")).upper()
+    lines = [f"# 탐지 지연 시간 표 1: 구성별 탐지기 호출 1회 지연 (4 KB, {device})", "",
+             "| 구성 | F2(v3) | 4KB p50 | 4KB p90 | ML·검증기만 p90 |", "|---|---:|---:|---:|---:|"]
+    def headline(config):
+        r = row(config)
+        if r["status"] != "ok":
+            return f"| {config['label']} | {config['f2']} | {note(r)} | - | - |"
+        models = (r.get("stage_ms") or {}).get("models")
+        mark = " †" if model_failures(r) else ""
+        return (f"| {config['label']}{mark} | {config['f2']} | {fmt_ms(r['latency_ms']['p50'])} | "
+                f"{fmt_ms(r['latency_ms']['p90'])} | {fmt_ms(models['p90']) if models else '-'} |")
+
+    lines += [headline(config) for config in shown(records)]
+    clipped = [c for c in shown(records) if model_failures(row(c))]
+    if clipped:
+        lines += ["", "† 모델이 실패(`ADAPTER_FAILURE:ml-span`·`verifier`, 시스템에서는 fail-closed로 막힘)한 호출이 있다: "
+                  + "; ".join(f"{c['label']} {row(c)['calls']}회 중 {model_failures(row(c))}회" for c in clipped)
+                  + ". timeout을 60초로 늘린 참고 행에서는 실패가 0회이므로 timeout으로 끊긴 것이다. 끊긴 호출은 timeout까지의 시간만 들어가, "
+                  "이 행의 값은 모델이 끝까지 돌 때보다 짧다."] if any(k.endswith("@ml-timeout-60") for k in records) else [
+                  "", "† 모델이 실패한 호출: " + "; ".join(f"{c['label']} {row(c)['calls']}회 중 {model_failures(row(c))}회" for c in clipped) + "."]
+    if extras:
+        lines += ["", "참고: 모델이 실패한 구성을 timeout만 늘려 같은 실행에서 다시 잰 값(같은 텍스트).", "",
+                  "| 구성 | F2(v3) | 4KB p50 | 4KB p90 | ML·검증기만 p90 |", "|---|---:|---:|---:|---:|",
+                  *[headline(config) for config in extras]]
+    lines += ["",
+              f"- 단위 ms, 백분위는 nearest rank. 호출 하나는 `detector.scan(text, source)` 한 번(프로토타입은 채점기의 CredSweeper "
+              f"어댑터 `detect`). 구성마다 워밍업 {meta.get('warmup')}회(같은 평가 텍스트의 다른 창) 뒤 {meta.get('calls')}회, 호출 앞마다 "
+              f"{meta.get('gap')}초를 쉰다. 전부 {device}.",
+              "- ML·검증기만: 호출마다 ml-span 어댑터의 `scan_many` 시간과 검증기 `score`(판정) 시간을 바깥에서 감싸 재서 더한 값. "
+              "모델이 읽을 것이 없던 호출(단서 줄이 없거나 애매한 후보가 없음)도 그 짧은 시간 그대로 들어간다. 따로 본 값은 아래 표.",
+              f"- F2: {F2_SOURCE}. 지연을 잰 시스템은 아래 \"조건\"의 커밋이다.", "",
+              "## detector.scan 전체 시간", "",
+              f"| 구성 | 호출 | p50 | p90 | p95 | p99 | 최대 | {BRIDGE_TIMEOUT_MS:,}ms 초과 | 탐지기 실패 | fail-closed 합 |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for config in every:
+        r = row(config)
+        if r["status"] != "ok":
+            lines.append(f"| {config['label']} | {note(r)} | - | - | - | - | - | - | - | - |")
+            continue
+        lat = r["latency_ms"]
+        lines.append(f"| {config['label']} | {r['calls']} | " + " | ".join(fmt_ms(lat[k]) for k in ("p50", "p90", "p95", "p99", "max"))
+                     + f" | {r['over_timeout']} | {r['failed_calls']} | {r['fail_closed']} |")
+    codes = [f"{c['label']}: " + ", ".join(f"{code} {n}" for code, n in sorted(records[c["key"]]["errors"].items()))
+             for c in every if (records.get(c["key"]) or {}).get("errors")]
+    lines += ["",
+              f"- {BRIDGE_TIMEOUT_MS:,}ms 초과: `PG_DETECTOR_TIMEOUT_MS` 기본값(브리지)을 넘은 호출 수. 탐지기 실패: `detector.scan`이 "
+              "`ok: false`(`ADAPTER_FAILURE:*` 등)를 돌려주거나 예외로 끝난 호출 수. 둘 다 시스템에서는 DETECTOR_FAILURE로 막힌다"
+              "(fail-closed). 합은 둘 중 하나라도 해당하는 호출 수. 실패한 호출의 시간도 잰 그대로 백분위에 들어 있다.",
+              *(["- 실패 코드: " + "; ".join(codes)] if codes else []), "",
+              "## ML·검증기만 걸린 시간", "",
+              "| 구성 | ml-span p50 | ml-span p90 | 모델이 읽은 호출 | 검증기 p50 | 검증기 p90 | 검증기가 판정한 호출 | 합 p50 | 합 p90 |",
+              "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
+    for config in every:
+        r = row(config)
+        if not (config["span"] or config["verifier"]):
+            continue
+        if r["status"] != "ok":
+            lines.append(f"| {config['label']} | {note(r)} | - | - | - | - | - | - | - |")
+            continue
+        stage = r["stage_ms"]
+
+        def cells(name):
+            s = stage.get(name)
+            return [fmt_ms(s["p50"]), fmt_ms(s["p90"]), f"{s['model_ran']}/{r['calls']}"] if s else ["-", "-", "-"]
+
+        lines.append(f"| {config['label']} | " + " | ".join(cells("ml") + cells("verifier")
+                                                           + [fmt_ms(stage["models"]["p50"]), fmt_ms(stage["models"]["p90"])]) + " |")
+    lines += ["",
+              "- ml-span: 앙상블이 부르는 어댑터의 `scan_many` 한 번(단서 줄 고르기, 모델 호출, 결과 정리). 다른 탐지기와 같은 때에 "
+              "스레드로 돌므로 전체 시간에는 gitleaks 대기와 겹쳐 들어간다. 검증기: 투표 뒤에 따로 도는 `score` 한 번이라 전체 시간에 그대로 더해진다.",
+              "- 모델이 읽은 호출 / 검증기가 판정한 호출: 모델이 실제로 돈 호출 수. 나머지는 읽을 것이 없어 바로 끝났다.", "",
+              "## 조건", "",
+              f"- 시스템: promptguard-claude-demoV0 `{str(system.get('sha'))[:7]}` ({system.get('date', '')[:10]}, {system.get('subject')}), "
+              f"tree `{str(system.get('tree'))[:12]}`. `detector.json`은 커밋 그대로(sha256 `{str(system.get('detector_json_sha256'))[:12]}`)이고 "
+              "구성은 환경 변수로만 바꿨다. gitleaks 미리 띄우기(`PG_GITLEAKS_PRESPAWN`)는 기본값: "
+              + ", ".join(sorted({str(((r.get('detector') or {}).get('runtime_settings') or {}).get('adapters', {}).get('gitleaks', {}).get('prespawn'))
+                                  for r in records.values() if r.get("status") == "ok" and "runtime_settings" in (r.get("detector") or {})}) or ["?"]) + ".",
+              *([f"- {meta['system_note']}"] if meta.get("system_note") else []),
+              f"- 모델 저장소: promptguard-model `{str(meta.get('model_repo_commit'))[:7]}`. 번들 sha256: "
+              + ", ".join(f"{b['bundle']} `{b.get('weights_sha256', '없음')[:12]}`" for b in meta.get("bundles", {}).values()) + ".",
+              f"- 입력: {work.get('kind')} 평가 텍스트에서 자른 {work.get('bytes_per_text')}바이트 창 {work.get('count')}개"
+              f"(seed {work.get('seed')}, 지문 `{str(work.get('fingerprint'))[:12]}`). 모든 구성이 같은 텍스트를 같은 순서로 받는다. "
+              "텍스트와 찾은 값은 어디에도 남기지 않는다.",
+              "- 구성마다 프로세스 하나. 불러오기와 워밍업은 시간에 넣지 않는다. Mod, HTTP, MCP 브리지는 들어가지 않는다.",
+              "- 모델 timeout: " + ("; ".join(dict.fromkeys(
+                  f"{name} {seconds}초" for c in TABLE1 if row(c).get("status") == "ok"
+                  for name, seconds in (("ml-span", (((row(c).get("detector") or {}).get("runtime_settings") or {}).get("adapters", {}).get("ml-span") or {}).get("timeout_seconds")),
+                                        ("검증기", (((row(c).get("detector") or {}).get("runtime_settings") or {}).get("verifier") or {}).get("timeout_seconds")))
+                  if seconds is not None)) or "-")
+              + (f" (`PG_ML_TIMEOUT_SECONDS={meta['ml_timeout']}`)." if meta.get("ml_timeout") else " (detector.json 기본값, `PG_ML_TIMEOUT_SECONDS` 없음).")
+              + (" 참고 행만 `PG_ML_TIMEOUT_SECONDS`를 주었고, 그 값은 ml-span과 검증기 둘 다에 적용된다." if extras else ""),
+              *([f"- ml-span이 읽는 범위: `PG_ML_SCOPE={meta['ml_scope']}` (`cue`: 2,000자 넘는 글은 단서 줄 주변만, "
+                 "`full`: 20,000자까지 통째로. `full`이면 ml-span timeout이 25초가 되고 시스템의 탐지기 대기도 30초가 된다)."]
+                if meta.get("ml_scope") else []),
+              "- 워밍업에서 모델이 돈 횟수: " + ("; ".join(
+                  f"{c['label']} " + ", ".join(f"{'ml-span' if k == 'ml' else '검증기'} {n}" for k, n in row(c)["warmup_model_calls"].items())
+                  for c in every if row(c).get("warmup_model_calls")) or "-") + ".",
+              "", "| 구성 | 환경 변수 |", "|---|---|"]
+    lines += [f"| {c['label']} | {'(탐지기 없음: CredSweeper 어댑터)' if c['key'] == PROTOTYPE else '`' + short_env((records.get(c['key']) or {}).get('env') or {}) + '`'} |"
+              for c in every]
+    loads = [f"{c['label']} {records[c['key']]['loadavg_start'][0]:.2f}→{records[c['key']]['loadavg_end'][0]:.2f}"
+             for c in every if (records.get(c["key"]) or {}).get("status") == "ok"]
+    lines += ["", "## 기계", "",
+              f"- CPU {hw.get('cpu_model')} ({hw.get('machine')}), 코어 {hw.get('physical_cores')}개(논리 {hw.get('logical_cpus')}개), "
+              f"메모리 {hw.get('ram_gb')} GB, GPU {hw.get('gpu') or '없음'}",
+              f"- OS {hw.get('os')}",
+              f"- Python {hw.get('python')}, torch {hw.get('torch')}(스레드 {hw.get('torch_threads')}), transformers {hw.get('transformers')}, "
+              f"gitleaks {hw.get('gitleaks')}, CredSweeper {hw.get('credsweeper')}",
+              f"- 측정 {meta.get('started_at')} ~ {meta.get('finished_at')}, 한 번의 실행. 구성 시작→끝의 1분 load average: " + "; ".join(loads) + ".", ""]
+    return "\n".join(lines)
+
+
+TABLE1_CSV = ["config", "label", "f2_v3", "status", "reason", "device", "calls", "p50_ms", "p90_ms", "p95_ms", "p99_ms",
+              "max_ms", "mean_ms", "min_ms", "over_timeout", "failed_calls", "fail_closed", "errors",
+              "ml_p50_ms", "ml_p90_ms", "ml_model_ran", "verifier_p50_ms", "verifier_p90_ms", "verifier_model_ran",
+              "models_p50_ms", "models_p90_ms", "load_seconds", "system_sha", "model_repo_commit", "workload_fingerprint", "env",
+              "warmup_model_calls"]
+
+
+def table1_csv_rows(records: dict[str, dict], meta: dict) -> list[dict]:
+    rows = []
+    for config in shown(records) + extra_rows(records):
+        r = records.get(config["key"]) or {"status": "not run"}
+        lat, stage = r.get("latency_ms") or {}, r.get("stage_ms") or {}
+        rows.append({
+            "config": config["key"], "label": config["label"], "f2_v3": config["f2"], "status": r["status"],
+            "reason": r.get("reason") or "", "device": meta.get("device"), "calls": r.get("calls"),
+            **{f"{k}_ms": lat.get(k) for k in ("p50", "p90", "p95", "p99", "max", "mean", "min")},
+            "over_timeout": r.get("over_timeout"), "failed_calls": r.get("failed_calls"), "fail_closed": r.get("fail_closed"),
+            "errors": ";".join(f"{code}={n}" for code, n in sorted((r.get("errors") or {}).items())),
+            **{f"{name}_{k}_ms": (stage.get(name) or {}).get(k) for name in ("ml", "verifier", "models") for k in ("p50", "p90")},
+            "ml_model_ran": (stage.get("ml") or {}).get("model_ran"),
+            "verifier_model_ran": (stage.get("verifier") or {}).get("model_ran"),
+            "load_seconds": r.get("load_seconds"), "system_sha": (meta.get("system") or {}).get("sha"),
+            "model_repo_commit": meta.get("model_repo_commit"),
+            "workload_fingerprint": (meta.get("workload") or {}).get("fingerprint"),
+            "env": short_env(r.get("env") or {}) if config["key"] != PROTOTYPE else "",
+            "warmup_model_calls": ";".join(f"{k}={n}" for k, n in (r.get("warmup_model_calls") or {}).items())})
+    return rows
+
+
+def write_table1(out: Path):
+    records = load_records(out)
+    meta = json.loads((out / "run.json").read_text(encoding="utf-8"))
+    (out / "summary.md").write_text(table1_md(records, meta), encoding="utf-8")
+    with (out / "summary.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=TABLE1_CSV)
+        writer.writeheader()
+        writer.writerows(table1_csv_rows(records, meta))
+    say(f"{len(records)} configurations -> {out / 'summary.md'}")
+
+
+def cmd_table1(args):
+    cm = matrix_module(args.token_bundles)
+    if args.model_repo:
+        cm.MODEL_REPO = Path(args.model_repo).resolve()
+    out = Path(args.out) if args.out else ROOT / "metric-latency/results" / datetime.now().strftime(f"table1-{args.device}-%Y%m%d-%H%M%S")
+    if args.report:
+        return write_table1(out)
+    work = Path(args.work).resolve()
+    known = {c["key"] for c in TABLE1}
+    if args.configs and set(args.configs) - known:
+        raise SystemExit(f"not a table-1 configuration: {', '.join(sorted(set(args.configs) - known))}")
+    configs = [c for c in TABLE1 if c["key"] in args.configs] if args.configs else [c for c in TABLE1 if not c.get("extra")]
+    root, system = system_copy(Path(args.system_repo or cm.SYSTEM_REPO).resolve(), args.system_ref, cm.MODEL_REPO, work)
+    gitleaks = gitleaks_version()
+    if gitleaks != GITLEAKS_VERSION:
+        raise SystemExit(f"gitleaks {gitleaks or 'is missing'} on PATH, need {GITLEAKS_VERSION}")
+    texts, workload = build_workload("creddata", args.calls, args.seed)
+    del texts
+    (out / "cells").mkdir(parents=True, exist_ok=True)
+    hw = json.loads(subprocess.run([args.python, __file__, "_hardware"], capture_output=True, text=True, check=True,
+                                   env=child_env()).stdout)
+    cache, bundles = {}, {}
+    verifier_problem, bundles["verifier"] = bundle_problem(cm.MODEL_REPO / VERIFIER_BUNDLE, VERIFIER_SHA256, "bundle.json", cache)
+    span_problem = {}
+    for model in dict.fromkeys(c["span"] for c in configs if c["span"]):
+        span_problem[model], bundles[model] = bundle_problem(cm.model_folder(model), WEIGHTS_SHA256[model], "span_bundle.json", cache)
+    meta = {"calls": args.calls, "warmup": args.warmup, "gap": args.gap, "seed": args.seed, "device": args.device,
+            "timeout_ms": BRIDGE_TIMEOUT_MS, "ml_timeout": args.ml_timeout, "ml_scope": args.ml_scope, "workload": workload, "hardware": hw,
+            "python_executable": args.python, "system": system, "system_note": args.system_note,
+            "model_repo": str(cm.MODEL_REPO), "model_repo_commit": cm.git(cm.MODEL_REPO, "rev-parse", "HEAD").decode().strip(),
+            "bundles": bundles, "started_at": datetime.now().isoformat(timespec="seconds"), "argv": sys.argv[1:]}
+    write_json(out / "run.json", meta)
+    logs = work / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    def measure(config, key, ml_timeout):
+        name = "table1-" + cell_file(key)[:-5]
+        record = {"cell": key, "label": config["label"], "env": {}}
+        problem = (span_problem.get(config["span"]) if config["span"] else None) or (verifier_problem if config["verifier"] else None)
+        try:
+            if problem:
+                record.update(status="skipped", reason=problem)
+                say(f"{key}: skipped: {problem}")
+            else:
+                folder = cm.model_folder(config["span"]) if config["span"] else None
+                checkpoint = None if folder is None else (
+                    folder.relative_to(cm.MODEL_REPO).as_posix() if folder.is_relative_to(cm.MODEL_REPO) else str(folder))
+                env = (config_env(config, checkpoint, args.device, ml_timeout, args.ml_scope)
+                       if config["key"] != PROTOTYPE else {})
+                spec = {"kind": PROTOTYPE if config["key"] == PROTOTYPE else "promptguard", "root": str(root), "env": env,
+                        "calls": args.calls, "warmup": args.warmup, "gap": args.gap, "seed": args.seed,
+                        "workload": "creddata", "fingerprint": workload["fingerprint"], "device": args.device,
+                        "timeout_ms": BRIDGE_TIMEOUT_MS,
+                        "expected": {"ml": ["ml-span"] if config["span"] else [], "verifier": config["verifier"],
+                                     "policy": "verifier" if config["verifier"] else SHIPPED_POLICY,
+                                     "checkpoint": folder.name if folder else None,
+                                     "scope": args.ml_scope if config["span"] else None}}
+                spec_path, result_path = logs / f"{name}.spec.json", logs / f"{name}.result.json"
+                spec_path.write_text(json.dumps(spec), encoding="utf-8")
+                result_path.unlink(missing_ok=True)
+                say(f"{key}: measuring {args.calls} calls")
+                began = time.time()
+                with (logs / f"{name}.log").open("w", encoding="utf-8") as log:
+                    # No .pyc is written: the system and model repositories are only read.
+                    proc = subprocess.run([args.python, __file__, "_config", str(spec_path), str(result_path)], stdout=log,
+                                          stderr=subprocess.STDOUT, cwd=str(ROOT),
+                                          env={**child_env(), **env, "PYTHONDONTWRITEBYTECODE": "1"})
+                if proc.returncode or not result_path.is_file():
+                    tail = (logs / f"{name}.log").read_text(encoding="utf-8", errors="replace").strip()
+                    raise RuntimeError(tail.splitlines()[-1][:300] if tail else f"exit {proc.returncode}")
+                record.update(json.loads(result_path.read_text(encoding="utf-8")), wall_seconds=round(time.time() - began, 1),
+                              finished_at=datetime.now().isoformat(timespec="seconds"))
+                result_path.unlink()
+                if record["status"] == "ok":
+                    lat = record["latency_ms"]
+                    say(f"{key}: p50 {fmt_ms(lat['p50'])} p90 {fmt_ms(lat['p90'])} max {fmt_ms(lat['max'])} ms, over "
+                        f"{record['over_timeout']}, failed {record['failed_calls']}")
+                else:
+                    say(f"{key}: {record['status']}: {record.get('reason')}")
+        except Exception as error:  # one failed configuration must not stop the rest
+            record.update(status="failed", reason=f"{type(error).__name__}: {error}"[:400])
+            say(f"{key}: failed: {record['reason']}")
+        write_json(out / "cells" / cell_file(key), record)
+        return record
+
+    again = []
+    for config in configs:
+        record = measure(config, config["key"], args.ml_timeout)
+        if record["status"] == "ok" and model_failures(record):
+            again.append(config)
+    for config in again if args.longer_ml_timeout else []:
+        measure(config, f"{config['key']}{EXTRA}{args.longer_ml_timeout}", args.longer_ml_timeout)
+    meta["finished_at"] = datetime.now().isoformat(timespec="seconds")
+    write_json(out / "run.json", meta)
+    write_table1(out)
+
+
 # ---- setup and token bundles ---------------------------------------------------------------------------------
 
 def git_run(*args: str, cwd: Path | None = None):
@@ -789,6 +1333,32 @@ def main(argv=None):
     p.add_argument("--model-repo")
     p.add_argument("--device", default="cpu")
     p.set_defaults(func=cmd_bundles)
+    p = sub.add_parser("table1", help="the seven configurations of the Notion latency table 1, on one checkout")
+    p.add_argument("--system-repo", help="promptguard-claude-demoV0 clone (default: next to this repository)")
+    p.add_argument("--system-ref", default="HEAD", help="commit of the system repository to measure (default HEAD)")
+    p.add_argument("--system-note", help="a line about the measured commit for the summary")
+    p.add_argument("--model-repo", help="promptguard-model clone (default: next to this repository)")
+    p.add_argument("--token-bundles", help="folder with token-span-creddata-{mmbert,qwen}")
+    p.add_argument("--work", default=str(ROOT / "runs/metric-latency/table1-work"), help="system copy and logs (git-ignored)")
+    p.add_argument("--out", help="output folder (default metric-latency/results/table1-<device>-<timestamp>)")
+    p.add_argument("--configs", nargs="*", help="only these: " + " ".join(c["key"] for c in TABLE1))
+    p.add_argument("--calls", type=int, default=200, help="timed calls per configuration, one per text (default 200)")
+    p.add_argument("--warmup", type=int, default=20, help="untimed calls before timing (default 20)")
+    p.add_argument("--gap", type=float, default=0.5, help="seconds of rest before every call (default 0.5)")
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--device", choices=("cpu", "cuda", "mps"), default="cpu", help="PG_ML_DEVICE and PG_VERIFIER_DEVICE")
+    p.add_argument("--ml-timeout", help="PG_ML_TIMEOUT_SECONDS for the model configurations (default: unset)")
+    p.add_argument("--ml-scope", choices=("cue", "full"),
+                   help="PG_ML_SCOPE for the ml-span configurations (default: unset, detector.json's scope)")
+    p.add_argument("--longer-ml-timeout", help="measure a configuration in which a model failed (timed out) once more "
+                                               "with this PG_ML_TIMEOUT_SECONDS, as an extra row")
+    p.add_argument("--python", default=sys.executable, help="interpreter for the measuring processes (torch etc.)")
+    p.add_argument("--report", action="store_true", help="only rewrite summary.md/csv of --out")
+    p.set_defaults(func=cmd_table1)
+    p = sub.add_parser("_config")
+    p.add_argument("spec")
+    p.add_argument("result")
+    p.set_defaults(func=cmd_config)
     p = sub.add_parser("_cell")
     p.add_argument("spec")
     p.add_argument("result")
