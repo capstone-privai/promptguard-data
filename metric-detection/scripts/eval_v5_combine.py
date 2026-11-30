@@ -95,6 +95,8 @@ def build(args) -> tuple[list[dict], list[str], list[str]]:
     creddata, nosey = read_set(args.creddata_work), read_set(args.nosey_work)
     rows, missing, blank = [], [], []
     for key, a in old.items():
+        if cm.split_config(key[1])[0] in cm.V5_DROPPED:  # B+v10 mmBERT-base: not used from v5 on, no column
+            continue
         if a["items"] in (None, ""):  # blank in v4: stays blank
             rows.append({**{k: a[k] for k in ("commit", "date", "model", "column", "ml_adapter", "verifier",
                                               "candidate_policy")}, "result": "v4 blank", "missing": True})
@@ -149,8 +151,10 @@ def header(rows: list[dict]) -> list[str]:
              f"test(세션 1,064개, 채점 정답 span {infra_gold:,}개: handoff 정답 2,190개 중 tool_input 252개는 채점 대상이 아니다). "
              "칸마다 세 세트의 개수를 더한 뒤 아래 정의로 지표를 다시 계산했다(세트별 지표의 평균이 아니다). 세트별 값은 "
              "summary.csv의 nosey_*, infra_* 열에 있다. `+verifier v5` 열은 Trajectory-train-combined v1로 학습한 검증기 "
-             "(`verifier-traj-combined-mmbert-small`)를 붙인 것이고, 5013f28에만 있다. 5013f28 행은 v4에 없던 커밋이라 칸마다 세 세트를 모두 새로 쟀다(ML 끔 칸은 v3/v4에서 같은 세션·정답으로 잰 결과를 다시 썼다). 온프레미스 모델 표는 v5에 "
-             "없다. infra-config 결과가 없는 조합은 `-`로 두었다. 실행 조건은 RUN_NOTES.md(v4)와 runs/eval-v5/RUNBOOK.md.", ""]
+             "(`verifier-traj-combined-mmbert-small`)를 붙인 것이고, 5013f28에만 있다. `token-span mmbert-base v5` 열은 같은 데이터로 "
+             "학습한 span 모델(`span-traj-combined-mmbert-base`, epoch 4)을 커밋의 ml-span에 붙인 것이고, 역시 5013f28에만 있다. "
+             "`B+v10 mmBERT-base seed112` 열은 더 쓰지 않기로 해(2026-11-30) v5 표에서 뺐다. 5013f28 행은 v4에 없던 커밋이라 칸마다 세 세트를 모두 새로 쟀다(ML 끔 칸은 v3/v4에서 같은 세션·정답으로 잰 결과를 다시 썼다). 온프레미스 모델 표는 v5에 "
+             "없다. infra-config 결과가 없는 조합은 `-`로 두었다. 실행 조건과 비어 있는 칸의 이유는 같은 폴더의 RUN_NOTES.md(v4는 eval-v4/RUN_NOTES.md).", ""]
     for i, line in enumerate(lines):
         if line.startswith("정답 span은 "):
             lines[i] = (f"정답 span은 {full['gold']}개이고 고유 값(정답 글자열의 종류)은 {full['gold_values']}개다(세 세트의 합, "

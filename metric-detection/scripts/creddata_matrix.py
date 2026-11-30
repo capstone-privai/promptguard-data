@@ -77,12 +77,17 @@ MODELS = {
     "qwen1.5b-bidir-traj": (str(BUNDLES / "token-span-creddata-qwen1.5b-bidir"), "2026-11-22T00:00+09:00"),
     "qwen7b-bidir-traj": (str(BUNDLES / "token-span-creddata-qwen7b-bidir"), "2026-11-22T00:00+09:00"),
     "qwen14b-bidir-traj": (str(BUNDLES / "token-span-creddata-qwen14b-bidir"), "2026-11-22T00:00+09:00"),
+    # v5 span model: mmBERT-base trained on Trajectory-train-combined v1 (epoch 4), only on Drive
+    # (promptguard-runs/publish-tc/span-traj-combined-mmbert-base.tar, 2026-11-28 11:39), not in the model repository.
+    # Nominal time (SINCE: 5013f28 only).
+    "mmbert-base-tc": (str(BUNDLES / "span-traj-combined-mmbert-base"), "2026-11-27T00:00+09:00"),
 }
 # Models that joined the matrix with a later commit get cells from that commit on only (earlier rows are not
 # backfilled): everything the 390a004 run added.
 SINCE = {name: "390a004" for name in (
     "v9", "qwen-span-v2", "qwen-span-v3", "pilot-a-seed110", "pilot-a-seed112", "qwen-bidir-traj", "mmbert-base-traj",
     "bv10-mmbert-base-seed112", "qwen1.5b-bidir-traj", "qwen7b-bidir-traj", "qwen14b-bidir-traj")}
+SINCE["mmbert-base-tc"] = "5013f28"  # the v5 span model: the 5013f28 row only
 # Commits that get only some of the models (and those with the local verifier): 5013f28 (#33-#35, PG_ML_SHORT_VALUES
 # strong and PG_GITLEAKS_PRESPAWN on by default) was scored for the token-span models only.
 ONLY = {"5013f28": ("mmbert-traj", "qwen-traj", "qwen-bidir-traj", "mmbert-base-traj")}
@@ -103,10 +108,12 @@ VERIFIERS = {
 # "<title> +verifier v5"). 73282b9 keeps its v4 columns only.
 V5_LATEST = "5013f28"
 V5_LATEST_MODELS = ("v10", "pilot-b-seed110", "pilot-b-seed112", "pilot-bv10-seed112", "mmbert-traj", "qwen-traj",
-                    "qwen-bidir-traj", "mmbert-base-traj")
+                    "qwen-bidir-traj", "mmbert-base-traj", "mmbert-base-tc")
 V5_VERIFIER = "vtraj-combined"
 V5_MODELS = ("base", "pilot-b-seed110", "pilot-b-seed112", "pilot-bv10-seed112", "mmbert-traj", "qwen-traj",
-             "qwen-bidir-traj", "mmbert-base-traj")
+             "qwen-bidir-traj", "mmbert-base-traj", "mmbert-base-tc")
+# Not used any more from v5 on (the user's decision, 2026-11-30): no cells and no column under MATRIX_V5.
+V5_DROPPED = ("bv10-mmbert-base-seed112",)
 # The two report tables. Local: models under Qwen 1.5B, each without and with the local verifier. On-premise: Qwen
 # 1.5B and larger for both the span model and the verifier.
 LOCAL_MODELS = {
@@ -118,6 +125,10 @@ LOCAL_MODELS = {
     "qwen-bidir-traj": "token-span qwen-bidir", "mmbert-base-traj": "token-span mmbert-base",
     "bv10-mmbert-base-seed112": "B+v10 mmBERT-base seed112",
 }
+if os.environ.get("MATRIX_V5"):  # the v5 table: the v5 span model in, B+v10 out (v3/v4 tables unchanged without it)
+    LOCAL_MODELS["mmbert-base-tc"] = "token-span mmbert-base v5"
+    for _name in V5_DROPPED:
+        LOCAL_MODELS.pop(_name)
 LOCAL_VERIFIER = "vmmbert-small"
 ONPREM_MODELS = {"qwen1.5b-bidir-traj": "token-span qwen1.5b-bidir", "qwen7b-bidir-traj": "token-span qwen7b-bidir",
                  "qwen14b-bidir-traj": "token-span qwen14b-bidir"}
@@ -176,6 +187,8 @@ def commits() -> list[dict]:
                   if (later is None or datetime.fromisoformat(published) < later) and since(name)
                   ] if commit["ml_adapters"] else []
         v5_latest = bool(os.environ.get("MATRIX_V5")) and commit["sha"].startswith(V5_LATEST)
+        if os.environ.get("MATRIX_V5"):
+            models = [name for name in models if name not in V5_DROPPED]
         if v5_latest:
             models = [name for name in models if name in V5_LATEST_MODELS]
         elif commit["sha"][:7] in ONLY:
